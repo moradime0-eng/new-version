@@ -1,34 +1,37 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import {
-  register,
-  login,
   logout,
   refreshToken,
   forgotPassword,
   resetPassword,
-  googleCallback,
-  githubCallback,
   changePassword,
   completeRegistration,
 } from '../controllers/authController';
 import { validate } from '../middlewares/validate';
 import { authenticate } from '../middlewares/auth';
 import {
-  registerValidator,
-  loginValidator,
   forgotPasswordValidator,
   resetPasswordValidator,
   changePasswordValidator,
   refreshTokenValidator,
 } from '../validators/authValidator';
-import { body } from 'express-validator';
 import { authLimiter, registerLimiter, resetLimiter } from '../middlewares/rateLimiter';
 import passport from 'passport';
 import { ApiError } from '../utils/ApiError';
 import { ApiResponse } from '../utils/ApiResponse';
 import User from '../models/User';
+import crypto from 'crypto';
+import OAuthTicket from '../models/OAuthTicket';
+import { sendAuthChallenge, verifyAuthChallenge, completeAuth } from '../controllers/authChallengeController';
+import { authChallengeLimiter } from '../middlewares/rateLimiter';
 
 const router = Router();
+
+// OTP-first unified authentication flow. Recovery OTP remains isolated on the legacy endpoints.
+router.post('/challenges/send', authChallengeLimiter, sendAuthChallenge);
+router.post('/challenges/verify', authChallengeLimiter, verifyAuthChallenge);
+router.post('/registration/complete', authChallengeLimiter, completeAuth);
+router.post('/login/complete', authChallengeLimiter, completeAuth);
 
 // ==================== First User Check (public) ====================
 // Used by frontend register page to detect if first user should be admin
@@ -39,10 +42,14 @@ router.get('/check-first-user', async (_req, res) => {
 });
 
 // ==================== Registration ====================
-router.post('/register', registerLimiter, validate(registerValidator), register);
+router.post('/register', registerLimiter, (_req, res) =>
+  ApiResponse.error(res, 'برای ساخت حساب از فرایند تأیید یک‌بارمصرف استفاده کنید.', 410),
+);
 
 // ==================== Login ====================
-router.post('/login', authLimiter, validate(loginValidator), login);
+router.post('/login', authLimiter, (_req, res) =>
+  ApiResponse.error(res, 'برای ورود از فرایند تأیید یک‌بارمصرف استفاده کنید.', 410),
+);
 router.post('/logout', logout);
 router.post('/refresh-token', validate(refreshTokenValidator), refreshToken);
 
@@ -56,64 +63,68 @@ router.post('/change-password', authenticate, validate(changePasswordValidator),
 // ==================== Complete Registration (OAuth role selection) ====================
 router.post('/complete-registration', authenticate, completeRegistration);
 
-// ==================== Google OAuth ====================
-router.get(
-  '/google',
-  passport.authenticate('google', {
-    scope: ['profile', 'email'],
-    session: false,
-  }),
-);
-
-router.get(
-  '/google/callback',
-  (req: Request, res: Response, next: NextFunction) => {
-    passport.authenticate('google', { session: false }, (err: any, user: any, info: any) => {
-      if (err || !user) {
-        const frontendUrl =
-          process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:4200';
-        const reason = encodeURIComponent(err?.message || info?.message || 'no_user');
-        return res.redirect(`${frontendUrl}/auth/login?error=google_failed&reason=${reason}`);
-      }
-      req.user = user;
-      next();
-    })(req, res, next);
-  },
-  googleCallback,
-);
-
-// ==================== GitHub OAuth ====================
-const isGitHubConfigured = () =>
-  !!(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET);
-
-const ensureGitHubConfigured = (req: Request, _res: Response, next: NextFunction) => {
-  if (!isGitHubConfigured()) {
-    return next(ApiError.badRequest('ورود با گیت‌هاب پیکربندی نشده است.'));
+// OAuth state is stored in a short-lived HttpOnly cookie and independently compared
+// with the callback parameter before Passport processes the identity.
+const frontendUrl = () => process.env.FRONTEND_URL || process.env.CLIENT_URL || 'http://localhost:4200';
+const validReturnUrl = (value: unknown) => typeof value === 'string' && value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/auth') ? value : '/';
+const oauthCookieOptions = () => ({ httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax' as const, path: '/api/v1/auth', maxAge: 10 * 60_000 });
+const ensureOAuthConfigured = (provider: 'github' | 'google') => (_req: Request, _res: Response, next: NextFunction) => {
+  if (!process.env[`${provider.toUpperCase()}_CLIENT_ID`] || !process.env[`${provider.toUpperCase()}_CLIENT_SECRET`]) {
+    return next(ApiError.badRequest(`ورود با ${provider} پیکربندی نشده است.`));
   }
   next();
 };
-
-router.get('/github', ensureGitHubConfigured, (req: Request, res: Response, next: NextFunction) => {
-  passport.authenticate('github', {
-    scope: ['user:email'],
-    session: false,
+const beginOAuth = (provider: 'github' | 'google') => (req: Request, res: Response, next: NextFunction) => {
+  const state = crypto.randomBytes(32).toString('hex');
+  res.cookie(`oauth_state_${provider}`, state, oauthCookieOptions());
+  res.cookie(`oauth_return_${provider}`, validReturnUrl(req.query.returnUrl), oauthCookieOptions());
+  const options: any = { session: false, state };
+  if (provider === 'github') options.scope = ['user:email'];
+  else options.scope = ['profile', 'email'];
+  passport.authenticate(provider, options)(req, res, next);
+};
+const validateOAuthState = (provider: 'github' | 'google') => (req: Request, res: Response, next: NextFunction) => {
+  if (req.query.error) {
+    res.clearCookie(`oauth_state_${provider}`, { path: '/api/v1/auth' });
+    res.clearCookie(`oauth_return_${provider}`, { path: '/api/v1/auth' });
+    return res.redirect(`${frontendUrl()}/auth/login?error=oauth_cancelled`);
+  }
+  const expected = req.cookies?.[`oauth_state_${provider}`];
+  const received = req.query.state;
+  res.clearCookie(`oauth_state_${provider}`, { path: '/api/v1/auth' });
+  if (typeof expected !== 'string' || typeof received !== 'string' || expected.length !== received.length ||
+      !crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(received))) {
+    res.clearCookie(`oauth_return_${provider}`, { path: '/api/v1/auth' });
+    return next(ApiError.unauthorized('درخواست OAuth نامعتبر یا تکراری است.'));
+  }
+  next();
+};
+const finishOAuth = (provider: 'github' | 'google') => (req: Request, res: Response, next: NextFunction) => {
+  passport.authenticate(provider, { session: false }, async (err: any, identity: any, info: any) => {
+    const returnUrl = validReturnUrl(req.cookies?.[`oauth_return_${provider}`]);
+    res.clearCookie(`oauth_return_${provider}`, { path: '/api/v1/auth' });
+    if (err || !identity || identity.authProvider !== provider || typeof identity.providerId !== 'string') {
+      return res.redirect(`${frontendUrl()}/auth/login?error=${provider}_failed`);
+    }
+    try {
+      const ticketId = crypto.randomBytes(32).toString('hex');
+      await OAuthTicket.create({
+        _id: crypto.createHash('sha256').update(ticketId).digest('hex'),
+        provider,
+        providerId: identity.providerId,
+        ...(identity.existingUserId ? { userId: identity.existingUserId } : {}),
+        displayName: String(identity.displayName || 'کاربر همایون').slice(0, 100),
+        ...(identity.avatar ? { avatar: String(identity.avatar).slice(0, 1000) } : {}),
+        returnUrl,
+      });
+      return res.redirect(`${frontendUrl()}/auth/login?oauthTicket=${encodeURIComponent(ticketId)}`);
+    } catch (error) { return next(error); }
   })(req, res, next);
-});
+};
 
-router.get(
-  '/github/callback',
-  ensureGitHubConfigured,
-  (req: Request, res: Response, next: NextFunction) => {
-    passport.authenticate('github', { session: false }, (err: any, user: any) => {
-      if (err || !user) {
-        const frontendUrl = process.env.FRONTEND_URL || 'http://localhost:4200';
-        return res.redirect(`${frontendUrl}/auth/login?error=github_failed`);
-      }
-      req.user = user;
-      next();
-    })(req, res, next);
-  },
-  githubCallback,
-);
+router.get('/google', ensureOAuthConfigured('google'), beginOAuth('google'));
+router.get('/google/callback', validateOAuthState('google'), finishOAuth('google'));
+router.get('/github', ensureOAuthConfigured('github'), beginOAuth('github'));
+router.get('/github/callback', ensureOAuthConfigured('github'), validateOAuthState('github'), finishOAuth('github'));
 
 export default router;

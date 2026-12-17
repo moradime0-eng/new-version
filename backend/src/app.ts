@@ -25,6 +25,12 @@ import { resolveTenant } from './middlewares/tenant';
 import { requestLogUrl } from './utils/requestLogUrl';
 
 const app: Application = express();
+// Configure only for the actual reverse-proxy topology (for example TRUST_PROXY=1
+// behind one trusted proxy); never blindly trust forwarded client headers.
+const trustProxySetting = process.env.TRUST_PROXY;
+if (trustProxySetting) {
+  app.set('trust proxy', trustProxySetting === 'true' ? 1 : trustProxySetting === 'false' ? false : trustProxySetting);
+}
 
 // ==================== 1. ENSURE DIRECTORIES EXIST ====================
 // ایجاد امن پوشه‌های uploads و scratch در شروع برنامه (بدون توقف برنامه در صورت بروز خطا)

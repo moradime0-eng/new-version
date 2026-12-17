@@ -77,6 +77,40 @@ export class AuthService {
     }
   }
 
+  sendAuthCode(channel: 'email' | 'phone', identifier: string, oauthTicket?: string): Observable<ApiResponse<{ challengeId: string; expiresInSeconds: number; resendAfterSeconds: number; channel: 'email' | 'phone'; maskedIdentifier: string }>> {
+    return this.http.post<ApiResponse<{ challengeId: string; expiresInSeconds: number; resendAfterSeconds: number; channel: 'email' | 'phone'; maskedIdentifier: string }>>(
+      `${this.apiUrl}/challenges/send`, { channel, identifier, ...(oauthTicket ? { oauthTicket } : {}) },
+    );
+  }
+
+  verifyAuthCode(challengeId: string, code: string): Observable<ApiResponse<{ continuationToken: string; isNewAccount: boolean; needsPassword: boolean; needsProfile: boolean; channel: string }>> {
+    return this.http.post<ApiResponse<{ continuationToken: string; isNewAccount: boolean; needsPassword: boolean; needsProfile: boolean; channel: string }>>(
+      `${this.apiUrl}/challenges/verify`, { challengeId, code },
+    );
+  }
+
+  completeAuthFlow(payload: { continuationToken: string; password: string; fullName?: string; role?: string }, registration: boolean): Observable<ApiResponse<{ user: User; accessToken?: string; refreshToken?: string; redirectTo?: string; requestedRole?: string }>> {
+    const completionPath = registration ? 'registration/complete' : 'login/complete';
+    return this.http.post<ApiResponse<{ user: User; accessToken?: string; refreshToken?: string; redirectTo?: string; requestedRole?: string }>>(
+      `${this.apiUrl}/${completionPath}`, payload,
+    ).pipe(tap((response) => {
+      if (response.success && response.data) {
+        this.tokenService.setAuthenticated(true);
+        this.tokenService.setUser(response.data.user);
+        if (response.data.accessToken) this.tokenService.setTokens(response.data.accessToken, response.data.refreshToken || '');
+        this.currentUserSignal.set(response.data.user);
+        this.isAuthenticatedSignal.set(true);
+      }
+    }));
+  }
+
+  startOAuth(provider: 'github' | 'google', returnUrl = '/'): void {
+    if (typeof window !== 'undefined') {
+      const target = returnUrl.startsWith('/') && !returnUrl.startsWith('//') ? returnUrl : '/';
+      window.location.href = `${this.apiUrl}/${provider}?returnUrl=${encodeURIComponent(target)}`;
+    }
+  }
+
   login(credentials: LoginRequest): Observable<ApiResponse<{ user: User } & AuthTokens>> {
     this.isLoadingSignal.set(true);
     return this.http

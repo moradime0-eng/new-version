@@ -310,10 +310,8 @@ export const forgotPassword = asyncHandler(async (req: Request, res: Response) =
       html: otpEmailTemplate(user.fullName, otpCode, 'reset'),
     });
   } catch (err) {
-    if (process.env.NODE_ENV === 'development') {
-      console.warn('⚠️ [Email Warning] Reset OTP email failed. Code for dev testing:');
-      console.log(`🔑 [Reset OTP for "${normalizedEmail}"]: ${otpCode}`);
-    }
+    // Recovery codes are never written to logs in any environment.
+    if (process.env.NODE_ENV === 'development') console.warn('⚠️ [Email Warning] Reset OTP email failed (details redacted).');
   }
 
   if (process.env.NODE_ENV === 'development') {
@@ -351,11 +349,13 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response) =>
     throw ApiError.badRequest('کد بازیابی اشتباه است.');
   }
 
-  user.password = newPassword;
-  user.resetPasswordOTP = undefined;
-  user.resetPasswordOTPExpires = undefined;
-  user.refreshTokens = [];
-  await user.save();
+  const hashedPassword = await bcrypt.hash(newPassword, 12);
+  const resetCompleted = await User.findOneAndUpdate(
+    { _id: user._id, resetPasswordOTP: user.resetPasswordOTP, resetPasswordOTPExpires: { $gt: new Date() } },
+    { $set: { password: hashedPassword, refreshTokens: [] }, $unset: { resetPasswordOTP: 1, resetPasswordOTPExpires: 1 } },
+    { new: true },
+  );
+  if (!resetCompleted) throw ApiError.badRequest('کد بازیابی منقضی یا قبلاً استفاده شده است.');
 
   if (process.env.NODE_ENV === 'development') {
     console.log(`🔐 [Reset Password] Password reset for "${normalizedEmail}"`);

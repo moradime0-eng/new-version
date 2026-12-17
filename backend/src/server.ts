@@ -31,6 +31,9 @@ const RECOMMENDED_ENV_VARS = [
   'CLOUDINARY_API_SECRET',
   'REDIS_HOST',
   'REDIS_PORT',
+  'GHASEDAK_API_KEY',
+  'GHASEDAK_OTP_TEMPLATE',
+  'GHASEDAK_OTP_PARAM_NAME',
 ];
 
 function validateEnvironment(): void {

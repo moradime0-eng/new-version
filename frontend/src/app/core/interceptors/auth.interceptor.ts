@@ -107,6 +107,10 @@ export const authInterceptor: HttpInterceptorFn = (
     '/auth/refresh-token',
     '/auth/forgot-password',
     '/auth/reset-password',
+    '/auth/challenges/send',
+    '/auth/challenges/verify',
+    '/auth/registration/complete',
+    '/auth/login/complete',
   ];
 
   if (publicPaths.some((path) => req.url.includes(path))) {
