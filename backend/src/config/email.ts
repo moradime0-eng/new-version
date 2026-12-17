@@ -41,8 +41,18 @@ class EmailService {
       const info = await this.transporter.sendMail(mailOptions);
       console.log(`📧 Email sent: ${info.messageId}`);
     } catch (error) {
-      // Do not print transport payloads or request data; OTP content must never enter logs.
-      console.error('❌ Email send failed (details redacted).');
+      // Nodemailer errors can include recipient/transport details. Keep logs to safe
+      // machine-readable diagnostics; never log the message, request, OTP, or credentials.
+      const diagnostic = error as { code?: unknown; command?: unknown; responseCode?: unknown };
+      const safeString = (value: unknown) =>
+        typeof value === 'string' && /^[A-Z0-9_-]{1,40}$/i.test(value) ? value : undefined;
+      const safeNumber = (value: unknown) =>
+        typeof value === 'number' && Number.isInteger(value) ? value : undefined;
+      console.error('❌ Email send failed (sensitive details redacted).', {
+        code: safeString(diagnostic?.code),
+        command: safeString(diagnostic?.command),
+        responseCode: safeNumber(diagnostic?.responseCode),
+      });
       throw error;
     }
   }

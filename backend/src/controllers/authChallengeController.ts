@@ -173,9 +173,22 @@ export const sendAuthChallenge = asyncHandler(async (req: Request, res: Response
       { _id: challengeId },
       { $unset: { codeHash: 1, activeKey: 1 }, $set: { expiresAt: new Date(0) } },
     );
+    if (channel === 'phone' && !(error instanceof SmsConfigurationError)) {
+      // Log only a fixed diagnostic category; never log recipient, OTP, provider body,
+      // API key, or arbitrary error text.
+      const safeMessage = error instanceof Error ? error.message : '';
+      const category = safeMessage.startsWith('Ghasedak SMS failed:')
+        ? 'provider-rejected-request'
+        : safeMessage.startsWith('Ghasedak SMS network failure:')
+          ? 'network-failure'
+          : safeMessage.includes('timed out')
+            ? 'timeout'
+            : 'provider-error';
+      console.error('❌ Ghasedak OTP delivery failed (sensitive details redacted).', { category });
+    }
     if (error instanceof SmsConfigurationError)
       throw ApiError.internal('ارسال پیامک در حال حاضر پیکربندی نشده است.');
-    // Provider details, recipient, and OTP are intentionally not exposed/logged.
+    // Provider details, recipient, and OTP are intentionally not exposed to clients.
     throw ApiError.internal('ارسال کد تأیید انجام نشد. لطفاً کمی بعد دوباره تلاش کنید.');
   }
 
