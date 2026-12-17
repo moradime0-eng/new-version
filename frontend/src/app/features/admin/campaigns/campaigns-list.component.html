@@ -1,0 +1,926 @@
+<div
+  class="campaigns-page"
+  dir="rtl"
+  [class.is-mobile]="isMobile()"
+  [class.sheet-open]="!!selectedCampaign()"
+>
+  <!-- ═══════════════ DESKTOP HERO HEADER (Hidden on Mobile) ═══════════════ -->
+  <header class="hero-header desktop-only">
+    <div class="hero-bg-glow" aria-hidden="true"></div>
+    <div class="hero-content">
+      <div class="hero-text">
+        <div class="hero-badge">
+          <mat-icon>campaign</mat-icon>
+          <span>مرکز مدیریت کمپین</span>
+        </div>
+        <h1 class="hero-title">کمپین‌های تخفیف</h1>
+        <p class="hero-subtitle">طراحی، زمان‌بندی و مدیریت تخفیف‌های سراسری سایت از این‌جا</p>
+      </div>
+
+      <button type="button" class="btn-create" (click)="createNew()">
+        <span class="btn-glow" aria-hidden="true"></span>
+        <mat-icon>add_circle</mat-icon>
+        <span>کمپین جدید</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ═══════════════ MOBILE COMPACT STICKY APP BAR ═══════════════ -->
+  <header class="mobile-app-bar mobile-only">
+    <div class="mobile-bar-title">
+      <div class="mobile-bar-icon">
+        <mat-icon>campaign</mat-icon>
+      </div>
+      <div class="mobile-bar-text">
+        <h1 class="mobile-title">کمپین‌های تخفیف</h1>
+        <p class="mobile-subtitle">
+          <span>{{ stats().total.toLocaleString('fa-IR') }} کمپین</span>
+          <span class="sub-dot" aria-hidden="true">•</span>
+          @if (stats().active > 0) {
+            <span class="sub-live">
+              <span class="live-dot-inline" aria-hidden="true"></span>
+              {{ stats().active.toLocaleString('fa-IR') }} در حال اجرا
+            </span>
+          } @else {
+            <span>بدون کمپین فعال</span>
+          }
+        </p>
+      </div>
+    </div>
+
+    <button
+      type="button"
+      class="mobile-bar-btn"
+      (click)="refreshAll()"
+      [disabled]="isLoading()"
+      aria-label="بروزرسانی لیست کمپین‌ها"
+    >
+      <mat-icon [class.spin]="isLoading()">refresh</mat-icon>
+    </button>
+  </header>
+
+  <!-- ═══════════════ DESKTOP 4-CARD STATS GRID ═══════════════ -->
+  <section class="stats-grid desktop-only" aria-label="آمار کمپین‌ها">
+    <button
+      type="button"
+      class="stat-card"
+      [class.active]="activeFilter() === 'all'"
+      (click)="setFilter('all')"
+    >
+      <div class="stat-icon stat-icon-all">
+        <mat-icon>view_module</mat-icon>
+      </div>
+      <div class="stat-info">
+        <span class="stat-value">{{ stats().total.toLocaleString('fa-IR') }}</span>
+        <span class="stat-label">کل کمپین‌ها</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      class="stat-card stat-active-card"
+      [class.active]="activeFilter() === 'active'"
+      (click)="setFilter('active')"
+    >
+      <div class="stat-icon stat-icon-active">
+        <mat-icon>bolt</mat-icon>
+      </div>
+      <div class="stat-info">
+        <span class="stat-value">{{ stats().active.toLocaleString('fa-IR') }}</span>
+        <span class="stat-label">در حال اجرا</span>
+      </div>
+      @if (stats().active > 0) {
+        <span class="live-dot" aria-hidden="true"></span>
+      }
+    </button>
+
+    <button
+      type="button"
+      class="stat-card"
+      [class.active]="activeFilter() === 'scheduled'"
+      (click)="setFilter('scheduled')"
+    >
+      <div class="stat-icon stat-icon-scheduled">
+        <mat-icon>schedule</mat-icon>
+      </div>
+      <div class="stat-info">
+        <span class="stat-value">{{ stats().scheduled.toLocaleString('fa-IR') }}</span>
+        <span class="stat-label">زمان‌بندی شده</span>
+      </div>
+    </button>
+
+    <button
+      type="button"
+      class="stat-card"
+      [class.active]="activeFilter() === 'expired'"
+      (click)="setFilter('expired')"
+    >
+      <div class="stat-icon stat-icon-expired">
+        <mat-icon>history</mat-icon>
+      </div>
+      <div class="stat-info">
+        <span class="stat-value">{{ stats().expired.toLocaleString('fa-IR') }}</span>
+        <span class="stat-label">پایان‌یافته</span>
+      </div>
+    </button>
+  </section>
+
+  <!-- ═══════════════ TOOLBAR (Desktop Inline / Mobile Sticky Search + Filter Pills) ═══════════════ -->
+  <section class="toolbar-shell" aria-label="جستجو و فیلتر کمپین‌ها">
+    <div class="toolbar">
+      <div class="search-wrapper">
+        <mat-icon class="search-icon">search</mat-icon>
+        <input
+          type="text"
+          class="search-input"
+          placeholder="جست‌وجو در عنوان یا متن کمپین..."
+          [ngModel]="searchQuery()"
+          (ngModelChange)="onSearchChange($event)"
+          autocomplete="off"
+        />
+        @if (searchQuery()) {
+          <button
+            type="button"
+            class="search-clear"
+            (click)="clearSearch()"
+            aria-label="پاک کردن جستجو"
+          >
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+      </div>
+
+      <!-- Desktop: Inactive filter toggle + Grid/List switch -->
+      <button
+        type="button"
+        class="inactive-chip desktop-only"
+        [class.active]="activeFilter() === 'inactive'"
+        (click)="setFilter(activeFilter() === 'inactive' ? 'all' : 'inactive')"
+      >
+        <mat-icon>pause_circle</mat-icon>
+        <span>غیرفعال</span>
+        <span class="chip-count">{{ stats().inactive.toLocaleString('fa-IR') }}</span>
+      </button>
+
+      <div class="view-toggle desktop-only" role="group" aria-label="تغییر نمای نمایش">
+        <button
+          type="button"
+          class="view-btn"
+          [class.active]="viewMode() === 'grid'"
+          (click)="setViewMode('grid')"
+          matTooltip="نمای کارتی"
+          aria-label="نمای کارتی"
+        >
+          <mat-icon>grid_view</mat-icon>
+        </button>
+        <button
+          type="button"
+          class="view-btn"
+          [class.active]="viewMode() === 'list'"
+          (click)="setViewMode('list')"
+          matTooltip="نمای لیستی"
+          aria-label="نمای لیستی"
+        >
+          <mat-icon>view_list</mat-icon>
+        </button>
+      </div>
+
+      <!-- Mobile: Single inline density toggle (Compact vs Detailed) -->
+      <button
+        type="button"
+        class="mobile-density-btn mobile-only"
+        (click)="toggleMobileDensity()"
+        [attr.aria-label]="mobileDensity() === 'compact' ? 'نمایش کارت کامل' : 'نمایش فشرده'"
+        [matTooltip]="mobileDensity() === 'compact' ? 'نمایش کارت کامل' : 'نمایش فشرده'"
+      >
+        <mat-icon>{{ mobileDensity() === 'compact' ? 'view_agenda' : 'view_stream' }}</mat-icon>
+      </button>
+    </div>
+
+    <!-- Mobile: Horizontal Scrollable Filter Pills (replaces bulky 2x2 stats grid) -->
+    <div class="mobile-filter-pills mobile-only" role="tablist" aria-label="فیلتر وضعیت کمپین‌ها">
+      <button
+        type="button"
+        role="tab"
+        class="filter-pill"
+        [class.active]="activeFilter() === 'all'"
+        [attr.aria-selected]="activeFilter() === 'all'"
+        (click)="setFilter('all')"
+      >
+        <span>همه</span>
+        <span class="pill-count">{{ stats().total.toLocaleString('fa-IR') }}</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="filter-pill pill-active-tone"
+        [class.active]="activeFilter() === 'active'"
+        [attr.aria-selected]="activeFilter() === 'active'"
+        (click)="setFilter('active')"
+      >
+        @if (stats().active > 0) {
+          <span class="live-dot-inline" aria-hidden="true"></span>
+        }
+        <span>فعال</span>
+        <span class="pill-count">{{ stats().active.toLocaleString('fa-IR') }}</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="filter-pill pill-scheduled-tone"
+        [class.active]="activeFilter() === 'scheduled'"
+        [attr.aria-selected]="activeFilter() === 'scheduled'"
+        (click)="setFilter('scheduled')"
+      >
+        <span>زمان‌بندی</span>
+        <span class="pill-count">{{ stats().scheduled.toLocaleString('fa-IR') }}</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="filter-pill pill-inactive-tone"
+        [class.active]="activeFilter() === 'inactive'"
+        [attr.aria-selected]="activeFilter() === 'inactive'"
+        (click)="setFilter('inactive')"
+      >
+        <span>غیرفعال</span>
+        <span class="pill-count">{{ stats().inactive.toLocaleString('fa-IR') }}</span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="filter-pill pill-expired-tone"
+        [class.active]="activeFilter() === 'expired'"
+        [attr.aria-selected]="activeFilter() === 'expired'"
+        (click)="setFilter('expired')"
+      >
+        <span>پایان‌یافته</span>
+        <span class="pill-count">{{ stats().expired.toLocaleString('fa-IR') }}</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- ═══════════════ INLINE ACTION ERROR (Toggle / Delete failure) ═══════════════ -->
+  @if (actionError()) {
+    <div class="action-alert" role="alert">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ actionError() }}</span>
+      <button type="button" (click)="actionError.set(null)" aria-label="بستن خطا">
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+  }
+
+  <!-- ═══════════════ ERROR STATE ═══════════════ -->
+  @if (error()) {
+    <div class="state-banner state-error" role="alert">
+      <mat-icon>error_outline</mat-icon>
+      <div class="state-text">
+        <strong>خطا در بارگذاری</strong>
+        <span>{{ error() }}</span>
+      </div>
+      <button type="button" class="btn-retry" (click)="loadCampaigns()">
+        <mat-icon>refresh</mat-icon>
+        <span>تلاش مجدد</span>
+      </button>
+    </div>
+  }
+
+  <!-- ═══════════════ LOADING STATE (Shimmer Skeletons) ═══════════════ -->
+  @if (isLoading()) {
+    @if (isMobile()) {
+      <div class="skeleton-stack" aria-label="در حال بارگذاری کمپین‌ها">
+        @for (item of skeletonItems; track item) {
+          <div class="skeleton-card-mobile">
+            <div class="sk-row">
+              <span class="sk-box sk-avatar"></span>
+              <div class="sk-lines">
+                <span class="sk-box sk-title"></span>
+                <span class="sk-box sk-sub"></span>
+              </div>
+              <span class="sk-box sk-pill"></span>
+            </div>
+            <span class="sk-box sk-bar"></span>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="state-loading" role="status" aria-live="polite">
+        <div class="loading-pulse">
+          <mat-icon>campaign</mat-icon>
+        </div>
+        <p>در حال بارگذاری کمپین‌ها...</p>
+      </div>
+    }
+  }
+
+  <!-- ═══════════════ EMPTY STATE ═══════════════ -->
+  @if (!isLoading() && !error() && filteredCampaigns().length === 0) {
+    <div class="state-empty">
+      <div class="empty-illustration">
+        <mat-icon>{{ hasActiveFilters() ? 'filter_alt_off' : 'campaign' }}</mat-icon>
+      </div>
+      @if (!hasActiveFilters() && stats().total === 0) {
+        <h3>هنوز کمپینی ایجاد نشده</h3>
+        <p>اولین کمپین تخفیف خود را بسازید و فروش را افزایش دهید</p>
+        <button type="button" class="btn-create btn-create-secondary" (click)="createNew()">
+          <mat-icon>add_circle</mat-icon>
+          <span>ایجاد اولین کمپین</span>
+        </button>
+      } @else {
+        <h3>نتیجه‌ای یافت نشد</h3>
+        <p>کمپینی با فیلترهای انتخابی شما مطابقت ندارد</p>
+        <button type="button" class="btn-reset" (click)="resetFilters()">
+          <mat-icon>restart_alt</mat-icon>
+          <span>پاک کردن فیلترها</span>
+        </button>
+      }
+    </div>
+  }
+
+  <!-- ═══════════════ MOBILE COMPACT CARDS (Default on Mobile) ═══════════════ -->
+  @if (!isLoading() && !error() && filteredCampaigns().length > 0 && isMobile() && mobileDensity() === 'compact') {
+    <section class="mobile-cards-list">
+      @for (campaign of filteredCampaigns(); track trackByCampaignId($index, campaign)) {
+        <article
+          class="m-card"
+          [attr.data-theme]="campaign.theme"
+          [attr.data-status]="getCampaignStatus(campaign)"
+          [ngStyle]="getCampaignThemeVars(campaign)"
+          (click)="openDetailSheet(campaign)"
+        >
+          <span class="m-card-strip" aria-hidden="true"></span>
+
+          <div class="m-card-top">
+            <div class="m-card-icon" [class.dark-ink]="isLightBanner(campaign)">
+              <mat-icon>{{ getThemeIcon(campaign.theme) }}</mat-icon>
+            </div>
+
+            <div class="m-card-heading">
+              <h3 class="m-card-title">{{ campaign.title }}</h3>
+              <div class="m-card-sub">
+                <span class="status-pill status-pill-sm" [class]="getStatusMeta(campaign).class">
+                  <mat-icon>{{ getStatusMeta(campaign).icon }}</mat-icon>
+                  <span>{{ getStatusMeta(campaign).label }}</span>
+                </span>
+                @if (hasCustomColors(campaign)) {
+                  <span class="custom-dot-tag">سفارشی</span>
+                }
+              </div>
+            </div>
+
+            <button
+              type="button"
+              class="m-card-more"
+              (click)="$event.stopPropagation(); openDetailSheet(campaign)"
+              [attr.aria-label]="'عملیات ' + campaign.title"
+            >
+              <mat-icon>more_vert</mat-icon>
+            </button>
+          </div>
+
+          <div class="m-card-metrics">
+            <span class="m-discount-chip">
+              <mat-icon>sell</mat-icon>
+              <strong>{{ getDiscountCompact(campaign) }}</strong>
+            </span>
+
+            <span class="m-metric-meta">
+              <mat-icon>{{ campaign.scope === 'all' ? 'public' : 'category' }}</mat-icon>
+              <span>{{ getScopeLabel(campaign) }}</span>
+            </span>
+
+            @if (getRemainingTime(campaign); as remaining) {
+              <span class="m-metric-timer">
+                @if (remaining.days > 0) {
+                  <span>{{ toFa(remaining.days) }} روز</span>
+                  <span aria-hidden="true">·</span>
+                  <span dir="ltr">{{ toFaPad(remaining.hours) }}:{{ toFaPad(remaining.mins) }}</span>
+                } @else {
+                  <span dir="ltr">{{ toFaPad(remaining.hours) }}:{{ toFaPad(remaining.mins) }}:{{ toFaPad(remaining.secs) }}</span>
+                }
+              </span>
+            } @else if (getTimeUntilStartShort(campaign); as soon) {
+              <span class="m-metric-soon">{{ soon }}</span>
+            } @else {
+              <span class="m-metric-date">{{ formatDate(campaign.endAt) }}</span>
+            }
+          </div>
+
+          @if (getCampaignStatus(campaign) === 'active') {
+            <div class="m-card-progress" aria-hidden="true">
+              <div class="m-card-progress-fill" [style.width.%]="getProgressPercent(campaign)"></div>
+            </div>
+          }
+        </article>
+      }
+    </section>
+  }
+
+  <!-- ═══════════════ GRID VIEW (Desktop Grid + Mobile Detailed Mode) ═══════════════ -->
+  @if (
+    !isLoading() &&
+    !error() &&
+    filteredCampaigns().length > 0 &&
+    ((!isMobile() && viewMode() === 'grid') || (isMobile() && mobileDensity() === 'detailed'))
+  ) {
+    <section class="campaigns-grid">
+      @for (campaign of filteredCampaigns(); track trackByCampaignId($index, campaign)) {
+        <article
+          class="campaign-card"
+          [attr.data-theme]="campaign.theme"
+          [attr.data-status]="getCampaignStatus(campaign)"
+          [ngStyle]="getCampaignThemeVars(campaign)"
+        >
+          <!-- Card Header with theme/custom gradient -->
+          <div class="card-ribbon" [class.dark-ink]="isLightBanner(campaign)">
+            <div class="ribbon-left">
+              <div class="theme-icon">
+                <mat-icon>{{ getThemeIcon(campaign.theme) }}</mat-icon>
+              </div>
+              <span class="theme-name">
+                {{ hasCustomColors(campaign) ? 'رنگ سفارشی' : getThemeLabel(campaign.theme) }}
+              </span>
+            </div>
+            <div class="status-pill" [class]="getStatusMeta(campaign).class">
+              <mat-icon>{{ getStatusMeta(campaign).icon }}</mat-icon>
+              <span>{{ getStatusMeta(campaign).label }}</span>
+            </div>
+          </div>
+
+          <!-- Card Body -->
+          <div class="card-body">
+            <h3 class="card-title">{{ campaign.title }}</h3>
+            @if (campaign.bannerText) {
+              <p class="card-banner-preview">
+                <mat-icon>format_quote</mat-icon>
+                <span>{{ campaign.bannerText }}</span>
+              </p>
+            }
+
+            <!-- Discount & Scope badges (fixed: no duplicate تومان) -->
+            <div class="card-badges">
+              <div class="badge-discount">
+                <mat-icon>sell</mat-icon>
+                <span class="discount-value">{{ getDiscountAmount(campaign) }}</span>
+                <span class="discount-type">
+                  {{ campaign.discountType === 'percentage' ? 'تخفیف' : 'تومان تخفیف' }}
+                </span>
+              </div>
+              <div class="badge-scope">
+                <mat-icon>{{ campaign.scope === 'all' ? 'public' : 'category' }}</mat-icon>
+                <span>{{ getScopeLabel(campaign) }}</span>
+              </div>
+            </div>
+
+            @if (campaign.maxDiscount && campaign.discountType === 'percentage') {
+              <div class="card-note">
+                <mat-icon>info</mat-icon>
+                <span>
+                  حداکثر تخفیف: {{ getMaxDiscountToman(campaign).toLocaleString('fa-IR') }} تومان
+                </span>
+              </div>
+            }
+
+            <!-- Countdown for active campaigns (fixed: dir="ltr" + unified Persian digits) -->
+            @if (getRemainingTime(campaign); as remaining) {
+              <div class="countdown-section">
+                <div class="countdown-header">
+                  <div class="countdown-label">
+                    <mat-icon>timer</mat-icon>
+                    <span>زمان باقی‌مانده</span>
+                  </div>
+                  <span class="countdown-percent">{{ toFa(getProgressPercent(campaign)) }}٪ گذشته</span>
+                </div>
+                <div class="countdown-timer" dir="ltr">
+                  <div class="time-block">
+                    <span class="time-value">{{ toFaPad(remaining.days) }}</span>
+                    <span class="time-label">روز</span>
+                  </div>
+                  <span class="time-sep">:</span>
+                  <div class="time-block">
+                    <span class="time-value">{{ toFaPad(remaining.hours) }}</span>
+                    <span class="time-label">ساعت</span>
+                  </div>
+                  <span class="time-sep">:</span>
+                  <div class="time-block">
+                    <span class="time-value">{{ toFaPad(remaining.mins) }}</span>
+                    <span class="time-label">دقیقه</span>
+                  </div>
+                  <span class="time-sep">:</span>
+                  <div class="time-block">
+                    <span class="time-value">{{ toFaPad(remaining.secs) }}</span>
+                    <span class="time-label">ثانیه</span>
+                  </div>
+                </div>
+                <div class="progress-bar">
+                  <div class="progress-fill" [style.width.%]="getProgressPercent(campaign)"></div>
+                </div>
+              </div>
+            }
+
+            <!-- Starts-in notice for scheduled -->
+            @if (getTimeUntilStart(campaign); as timeUntil) {
+              <div class="scheduled-notice">
+                <mat-icon>hourglass_top</mat-icon>
+                <span>شروع تا {{ timeUntil }}</span>
+              </div>
+            }
+
+            <!-- Dates footer -->
+            <div class="card-dates">
+              <div class="date-item">
+                <mat-icon>play_circle</mat-icon>
+                <div>
+                  <span class="date-label">شروع</span>
+                  <span class="date-value">
+                    {{ formatDate(campaign.startAt) }} • {{ formatTime(campaign.startAt) }}
+                  </span>
+                </div>
+              </div>
+              <div class="date-item">
+                <mat-icon>stop_circle</mat-icon>
+                <div>
+                  <span class="date-label">پایان</span>
+                  <span class="date-value">
+                    {{ formatDate(campaign.endAt) }} • {{ formatTime(campaign.endAt) }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card Actions -->
+          <div class="card-actions">
+            <button
+              type="button"
+              class="action-btn action-primary"
+              (click)="editCampaign(campaign)"
+              matTooltip="ویرایش"
+            >
+              <mat-icon>edit</mat-icon>
+              <span>ویرایش</span>
+            </button>
+            <button
+              type="button"
+              class="action-btn"
+              [disabled]="togglingId() === campaign._id"
+              (click)="toggleActive(campaign)"
+              [matTooltip]="campaign.isActive ? 'غیرفعال کردن' : 'فعال کردن'"
+              [attr.aria-label]="campaign.isActive ? 'غیرفعال کردن' : 'فعال کردن'"
+            >
+              @if (togglingId() === campaign._id) {
+                <mat-spinner diameter="16"></mat-spinner>
+              } @else {
+                <mat-icon>{{ campaign.isActive ? 'pause' : 'play_arrow' }}</mat-icon>
+              }
+            </button>
+            <button
+              type="button"
+              class="action-btn"
+              (click)="duplicateCampaign(campaign)"
+              matTooltip="کپی"
+              aria-label="تکثیر کمپین"
+            >
+              <mat-icon>content_copy</mat-icon>
+            </button>
+            <button
+              type="button"
+              class="action-btn action-danger"
+              (click)="confirmDelete(campaign)"
+              matTooltip="حذف"
+              aria-label="حذف کمپین"
+            >
+              <mat-icon>delete_outline</mat-icon>
+            </button>
+          </div>
+        </article>
+      }
+    </section>
+  }
+
+  <!-- ═══════════════ DESKTOP LIST VIEW ═══════════════ -->
+  @if (!isLoading() && !error() && filteredCampaigns().length > 0 && !isMobile() && viewMode() === 'list') {
+    <section class="campaigns-list">
+      @for (campaign of filteredCampaigns(); track trackByCampaignId($index, campaign)) {
+        <div
+          class="list-row"
+          [attr.data-theme]="campaign.theme"
+          [attr.data-status]="getCampaignStatus(campaign)"
+          [ngStyle]="getCampaignThemeVars(campaign)"
+        >
+          <div class="row-theme-strip"></div>
+
+          <div class="row-main">
+            <div class="row-icon" [class.dark-ink]="isLightBanner(campaign)">
+              <mat-icon>{{ getThemeIcon(campaign.theme) }}</mat-icon>
+            </div>
+            <div class="row-info">
+              <div class="row-title-wrap">
+                <h4 class="row-title">{{ campaign.title }}</h4>
+                <span class="status-pill" [class]="getStatusMeta(campaign).class">
+                  <mat-icon>{{ getStatusMeta(campaign).icon }}</mat-icon>
+                  <span>{{ getStatusMeta(campaign).label }}</span>
+                </span>
+              </div>
+              @if (campaign.bannerText) {
+                <p class="row-text">{{ campaign.bannerText }}</p>
+              }
+            </div>
+          </div>
+
+          <div class="row-stats">
+            <div class="row-stat">
+              <span class="row-stat-label">تخفیف</span>
+              <span class="row-stat-value discount-highlight">{{ getDiscountLabel(campaign) }}</span>
+            </div>
+            <div class="row-stat">
+              <span class="row-stat-label">محدوده</span>
+              <span class="row-stat-value">{{ getScopeLabel(campaign) }}</span>
+            </div>
+            <div class="row-stat">
+              <span class="row-stat-label">پایان</span>
+              <span class="row-stat-value">{{ formatDate(campaign.endAt) }}</span>
+            </div>
+            @if (getRemainingTime(campaign); as remaining) {
+              <div class="row-stat row-countdown">
+                <span class="row-stat-label">باقی‌مانده</span>
+                <span class="row-stat-value countdown-mini">
+                  @if (remaining.days > 0) {
+                    <span>{{ toFa(remaining.days) }} روز</span>
+                    <span aria-hidden="true">·</span>
+                    <span dir="ltr">{{ toFaPad(remaining.hours) }}:{{ toFaPad(remaining.mins) }}:{{ toFaPad(remaining.secs) }}</span>
+                  } @else {
+                    <span dir="ltr">{{ toFaPad(remaining.hours) }}:{{ toFaPad(remaining.mins) }}:{{ toFaPad(remaining.secs) }}</span>
+                  }
+                </span>
+              </div>
+            }
+          </div>
+
+          <div class="row-actions">
+            <button
+              type="button"
+              class="icon-btn"
+              (click)="editCampaign(campaign)"
+              matTooltip="ویرایش"
+              aria-label="ویرایش کمپین"
+            >
+              <mat-icon>edit</mat-icon>
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              [matMenuTriggerFor]="menu"
+              matTooltip="بیشتر"
+              aria-label="عملیات بیشتر"
+            >
+              <mat-icon>more_vert</mat-icon>
+            </button>
+            <mat-menu #menu="matMenu" xPosition="before">
+              <button
+                mat-menu-item
+                [disabled]="togglingId() === campaign._id"
+                (click)="toggleActive(campaign)"
+              >
+                <mat-icon>{{ campaign.isActive ? 'pause_circle' : 'play_circle' }}</mat-icon>
+                <span>{{ campaign.isActive ? 'غیرفعال کردن' : 'فعال کردن' }}</span>
+              </button>
+              <button mat-menu-item (click)="duplicateCampaign(campaign)">
+                <mat-icon>content_copy</mat-icon>
+                <span>تکثیر کمپین</span>
+              </button>
+              <button mat-menu-item (click)="confirmDelete(campaign)" class="danger-item">
+                <mat-icon>delete</mat-icon>
+                <span>حذف</span>
+              </button>
+            </mat-menu>
+          </div>
+        </div>
+      }
+    </section>
+  }
+
+  <!-- ═══════════════ PAGINATION ═══════════════ -->
+  @if (!isLoading() && !error() && filteredCampaigns().length > 0 && totalPages() > 1) {
+    <div class="pagination-footer">
+      <span class="footer-count">
+        نمایش صفحه <strong>{{ currentPage().toLocaleString('fa-IR') }}</strong> از
+        <strong>{{ totalPages().toLocaleString('fa-IR') }}</strong>
+        @if (totalCampaigns() > 0) {
+          <span>({{ totalCampaigns().toLocaleString('fa-IR') }} کمپین)</span>
+        }
+      </span>
+
+      <app-pagination
+        [currentPage]="currentPage()"
+        [totalPages]="totalPages()"
+        (pageChange)="onPageChange($event)"
+      ></app-pagination>
+    </div>
+  }
+
+  <!-- ═══════════════ MOBILE FLOATING ACTION BUTTON (FAB) ═══════════════ -->
+  @if (!selectedCampaign() && !showConfirmModal()) {
+    <button
+      type="button"
+      class="mobile-fab mobile-only"
+      (click)="createNew()"
+      aria-label="ایجاد کمپین جدید"
+    >
+      <mat-icon>add</mat-icon>
+      <span>کمپین جدید</span>
+    </button>
+  }
+
+  <!-- ═══════════════ MOBILE CAMPAIGN DETAIL & ACTIONS BOTTOM SHEET ═══════════════ -->
+  @if (selectedCampaign(); as active) {
+    <div class="sheet-backdrop" (click)="closeDetailSheet()" role="presentation"></div>
+    <section
+      class="detail-sheet"
+      role="dialog"
+      aria-modal="true"
+      [attr.aria-label]="'جزئیات ' + active.title"
+      [attr.data-theme]="active.theme"
+      [ngStyle]="getCampaignThemeVars(active)"
+    >
+      <div class="sheet-handle-wrap" (click)="closeDetailSheet()">
+        <span class="sheet-handle"></span>
+      </div>
+
+      <!-- Banner Preview Header -->
+      <div class="sheet-banner" [class.dark-ink]="isLightBanner(active)">
+        <div class="sheet-banner-top">
+          <div class="sheet-banner-theme">
+            <mat-icon>{{ getThemeIcon(active.theme) }}</mat-icon>
+            <span>{{ hasCustomColors(active) ? 'رنگ سفارشی' : getThemeLabel(active.theme) }}</span>
+          </div>
+          <div class="sheet-banner-right">
+            <span class="status-pill" [class]="getStatusMeta(active).class">
+              <mat-icon>{{ getStatusMeta(active).icon }}</mat-icon>
+              <span>{{ getStatusMeta(active).label }}</span>
+            </span>
+            <button
+              type="button"
+              class="sheet-close-btn"
+              (click)="closeDetailSheet()"
+              aria-label="بستن"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        </div>
+        @if (active.bannerText) {
+          <p class="sheet-banner-text">{{ active.bannerText }}</p>
+        }
+      </div>
+
+      <div class="sheet-body">
+        <h2 class="sheet-title">{{ active.title }}</h2>
+
+        <!-- Live Countdown or Scheduled Notice -->
+        @if (getRemainingTime(active); as remaining) {
+          <div class="countdown-section sheet-countdown">
+            <div class="countdown-header">
+              <div class="countdown-label">
+                <mat-icon>timer</mat-icon>
+                <span>زمان باقی‌مانده</span>
+              </div>
+              <span class="countdown-percent">{{ toFa(getProgressPercent(active)) }}٪ گذشته</span>
+            </div>
+            <div class="countdown-timer" dir="ltr">
+              <div class="time-block">
+                <span class="time-value">{{ toFaPad(remaining.days) }}</span>
+                <span class="time-label">روز</span>
+              </div>
+              <span class="time-sep">:</span>
+              <div class="time-block">
+                <span class="time-value">{{ toFaPad(remaining.hours) }}</span>
+                <span class="time-label">ساعت</span>
+              </div>
+              <span class="time-sep">:</span>
+              <div class="time-block">
+                <span class="time-value">{{ toFaPad(remaining.mins) }}</span>
+                <span class="time-label">دقیقه</span>
+              </div>
+              <span class="time-sep">:</span>
+              <div class="time-block">
+                <span class="time-value">{{ toFaPad(remaining.secs) }}</span>
+                <span class="time-label">ثانیه</span>
+              </div>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" [style.width.%]="getProgressPercent(active)"></div>
+            </div>
+          </div>
+        } @else if (getTimeUntilStart(active); as timeUntil) {
+          <div class="scheduled-notice sheet-countdown">
+            <mat-icon>hourglass_top</mat-icon>
+            <span>شروع تا {{ timeUntil }}</span>
+          </div>
+        }
+
+        <!-- Clean 2x2 Info Grid -->
+        <div class="sheet-info-grid">
+          <div class="sheet-info-cell">
+            <span class="cell-label">مقدار تخفیف</span>
+            <strong class="cell-value accent">{{ getDiscountLabel(active) }}</strong>
+          </div>
+          <div class="sheet-info-cell">
+            <span class="cell-label">محدوده اعمال</span>
+            <strong class="cell-value">{{ getScopeLabel(active) }}</strong>
+          </div>
+          <div class="sheet-info-cell">
+            <span class="cell-label">تاریخ شروع</span>
+            <strong class="cell-value">
+              {{ formatDate(active.startAt) }} • {{ formatTime(active.startAt) }}
+            </strong>
+          </div>
+          <div class="sheet-info-cell">
+            <span class="cell-label">تاریخ پایان</span>
+            <strong class="cell-value">
+              {{ formatDate(active.endAt) }} • {{ formatTime(active.endAt) }}
+            </strong>
+          </div>
+        </div>
+
+        @if (active.maxDiscount && active.discountType === 'percentage') {
+          <div class="card-note sheet-note">
+            <mat-icon>info</mat-icon>
+            <span>
+              حداکثر تخفیف: {{ getMaxDiscountToman(active).toLocaleString('fa-IR') }} تومان
+            </span>
+          </div>
+        }
+
+        <!-- Safe, Thumb-Friendly Actions -->
+        <div class="sheet-actions">
+          <button
+            type="button"
+            class="sheet-btn-primary"
+            (click)="editCampaign(active); closeDetailSheet()"
+          >
+            <mat-icon>edit</mat-icon>
+            <span>ویرایش کمپین</span>
+          </button>
+
+          <div class="sheet-actions-row">
+            <button
+              type="button"
+              class="sheet-btn-secondary"
+              [disabled]="togglingId() === active._id"
+              (click)="toggleActive(active)"
+            >
+              @if (togglingId() === active._id) {
+                <mat-spinner diameter="16"></mat-spinner>
+              } @else {
+                <mat-icon>{{ active.isActive ? 'pause_circle' : 'play_circle' }}</mat-icon>
+              }
+              <span>{{ active.isActive ? 'غیرفعال کردن' : 'فعال کردن' }}</span>
+            </button>
+
+            <button
+              type="button"
+              class="sheet-btn-secondary"
+              (click)="duplicateCampaign(active); closeDetailSheet()"
+            >
+              <mat-icon>content_copy</mat-icon>
+              <span>تکثیر</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="sheet-btn-danger"
+            (click)="openDeleteFromSheet(active)"
+          >
+            <mat-icon>delete_outline</mat-icon>
+            <span>حذف کمپین</span>
+          </button>
+        </div>
+      </div>
+    </section>
+  }
+
+  <!-- ═══════════════ CONFIRM DELETE MODAL ═══════════════ -->
+  <app-confirm-modal
+    [isOpen]="showConfirmModal()"
+    title="حذف کمپین"
+    [message]="
+      'آیا از حذف کمپین «' +
+      (campaignToDelete()?.title || '') +
+      '» اطمینان دارید؟ این عملیات غیرقابل بازگشت است.'
+    "
+    confirmText="حذف کمپین"
+    cancelText="انصراف"
+    [isLoading]="deletingId() === campaignToDelete()?._id"
+    confirmColor="warn"
+    (confirm)="deleteCampaign()"
+    (cancel)="cancelDelete()"
+  >
+  </app-confirm-modal>
+</div>

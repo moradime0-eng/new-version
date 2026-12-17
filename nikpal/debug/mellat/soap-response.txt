@@ -1,0 +1,7 @@
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">
+  <soapenv:Body>
+    <ns1:bpPayRequestResponse xmlns:ns1="http://interfaces.core.sw.bps.com/">
+      <return>...</return>
+    </ns1:bpPayRequestResponse>
+  </soapenv:Body>
+</soapenv:Envelope>

@@ -1,0 +1,185 @@
+import { Types } from 'mongoose';
+import { TransactionModel, TransactionStatus } from './transaction.model';
+import { MerchantModel } from '../merchants/merchant.model';
+import { GatewayModel, GatewayTerminalModel } from '../gateways/gateway.model';
+import { createDriver } from './drivers';
+import { decryptJSON } from '../../platform/security/crypto';
+import { getConfig } from '../../platform/config/config';
+import { auditService } from '../audit/audit.service';
+
+function generateAuthority(): string {
+  return `TXN-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+}
+
+export class PaymentService {
+  async requestPayment(input: PaymentRequestInput): Promise<PaymentRequestResult> {
+    const cfg = getConfig();
+
+    let merchant = await MerchantModel.findOne({
+      _id: input.merchantId,
+      deletedAt: { $exists: false },
+    }).catch(() => null);
+    if (!merchant) {
+      merchant = await MerchantModel.findOne({
+        merchantId: input.merchantId,
+        deletedAt: { $exists: false },
+      });
+    }
+    if (!merchant) {
+      return { success: false, authority: '', paymentUrl: '', message: 'پذیرنده یافت نشد.' };
+    }
+
+    let gateway: any = null;
+    let terminalId: string | undefined;
+    let credentials: Record<string, any> = {};
+
+    if (input.terminalId) {
+      const terminal = await GatewayTerminalModel.findOne({
+        _id: input.terminalId,
+        deletedAt: { $exists: false },
+      });
+      if (!terminal) {
+        return { success: false, authority: '', paymentUrl: '', message: 'پایانه مورد نظر یافت نشد.' };
+      }
+      terminalId = terminal._id.toString();
+      gateway = await GatewayModel.findOne({
+        _id: terminal.gatewayId,
+        deletedAt: { $exists: false },
+      });
+      if (!gateway) {
+        return { success: false, authority: '', paymentUrl: '', message: 'درگاه پایانه یافت نشد.' };
+      }
+      if (!['active', 'pending'].includes(terminal.status)) {
+        return { success: false, authority: '', paymentUrl: '', message: 'پایانه انتخاب‌شده فعال نیست.' };
+      }
+      if (terminal.credentials) {
+        const decrypted = decryptJSON<Record<string, any>>(terminal.credentials);
+        if (decrypted) credentials = decrypted;
+      }
+    } else {
+      const gatewayCode = cfg.payment?.defaultGateway ?? 'dummy';
+      gateway = await GatewayModel.findOne({
+        providerCode: gatewayCode,
+        deletedAt: { $exists: false },
+      });
+
+      if (!gateway && gatewayCode !== 'dummy') {
+        gateway = await GatewayModel.findOne({
+          status: 'online',
+          deletedAt: { $exists: false },
+        }).sort({ priority: 1 });
+      }
+
+      if (!gateway) {
+        gateway = await GatewayModel.create({
+          gatewayId: new Types.ObjectId().toString(),
+          code: 'GW-SANDBOX',
+          name: 'درگاه آزمایشی',
+          displayName: 'درگاه آزمایشی',
+          provider: 'dummy',
+          providerCode: 'dummy',
+          type: 'bank',
+          environment: 'sandbox',
+          status: 'online',
+          priority: 99,
+          weight: 1,
+          routingStrategy: 'priority',
+          merchantAssignment: [],
+          supportedCurrencies: ['IRR'],
+          supportedMethods: ['card'],
+          settlementAccount: '',
+          merchantAccount: '',
+          terminalIds: [],
+          terminalCount: 0,
+          apiEndpoint: '',
+          verifyEndpoint: '',
+          refundEndpoint: '',
+          healthStatus: 'online',
+          successRate: 0,
+          failureRate: 0,
+          avgResponseTime: 0,
+          timeout: 30000,
+          dailyLimit: 0,
+          monthlyLimit: 0,
+          maxTransaction: 0,
+          minTransaction: 0,
+          feeModel: 'percent',
+          settlementDelay: 24,
+          notes: [],
+          createdBy: new Types.ObjectId(),
+        });
+      }
+
+      if (gateway.environment !== 'sandbox' && !input.sandbox) {
+        const terminal = await GatewayTerminalModel.findOne({
+          gatewayId: String(gateway._id),
+          status: 'active',
+          deletedAt: { $exists: false },
+        });
+        if (terminal) {
+          terminalId = terminal._id.toString();
+          if (terminal.credentials) {
+            const decrypted = decryptJSON<Record<string, any>>(terminal.credentials);
+            if (decrypted) credentials = decrypted;
+          }
+        }
+      }
+    }
+
+    const isSandbox = input.sandbox === true || gateway.environment === 'sandbox';
+    const authority = generateAuthority();
+
+    const transaction = await TransactionModel.create({
+      merchantId: input.merchantId,
+      gatewayId: String(gateway._id),
+      terminalId,
+      authority,
+      amount: input.amount,
+      status: 'CREATED',
+      callbackUrl: input.callbackUrl,
+      description: input.description,
+    });
+
+    const driver = createDriver({
+      providerCode: isSandbox ? 'dummy' : gateway.providerCode,
+      environment: isSandbox ? 'sandbox' : gateway.environment,
+      credentials,
+      baseUrl: `http://localhost:${cfg.server?.port ?? 3000}`,
+    });
+
+    const result = await driver.createPayment({
+      amount: input.amount,
+      authority,
+      callbackUrl: input.callbackUrl,
+      description: input.description,
+    });
+
+    if (result.success) {
+      transaction.paymentUrl = result.paymentUrl;
+      transaction.status = 'PENDING';
+      if (result.token) transaction.referenceNumber = result.token;
+      await transaction.save();
+
+      await auditService.record({
+        action: 'security_event',
+        actor: new Types.ObjectId(input.merchantId),
+        target: transaction._id as Types.ObjectId,
+        metadata: { event: 'payment_request_created', authority, amount: input.amount, terminalId, sandbox: isSandbox },
+        success: true,
+      });
+
+      return { success: true, authority, paymentUrl: result.paymentUrl, message: result.message };
+    }
+
+    transaction.status = 'FAILED';
+    await transaction.save();
+
+    return {
+      success: false,
+      authority,
+      paymentUrl: '',
+      message: result.message ?? 'خطا در ایجاد درخواست پرداخت.',
+      details: result.details,
+    };
+  }
+}

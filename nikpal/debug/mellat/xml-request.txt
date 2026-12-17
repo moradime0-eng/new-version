@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:int="http://interfaces.core.sw.bps.com/">
+  <soapenv:Header/>
+  <soapenv:Body>
+    <int:bpPayRequest>
+      <terminalId>...</terminalId>
+      <userName>...</userName>
+      <userPassword>...</userPassword>
+      <orderId>...</orderId>
+      <amount>...</amount>
+      <localDate>...</localDate>
+      <localTime>...</localTime>
+      <additionalData>...</additionalData>
+      <callBackUrl>...</callBackUrl>
+      <payerId>0</payerId>
+    </int:bpPayRequest>
+  </soapenv:Body>
+</soapenv:Envelope>

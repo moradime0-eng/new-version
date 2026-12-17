@@ -1,0 +1,786 @@
+<div class="category-dialog" [class.is-mobile]="isMobile()" dir="rtl">
+  <!-- ==========================================
+       HEADER
+       ========================================== -->
+  <header class="dialog-header">
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="header-decoration" aria-hidden="true"></div>
+
+    <div class="header-content">
+      <div class="header-icon-wrap">
+        <div
+          class="header-icon"
+          [class.has-custom-color]="hasColor"
+          [style.background]="headerIconBackground"
+        >
+          <mat-icon>{{
+            isEditMode ? 'edit' : isChildMode ? 'create_new_folder' : 'add_circle'
+          }}</mat-icon>
+        </div>
+      </div>
+
+      <div class="header-text">
+        <h2>
+          @if (isEditMode) {
+            ویرایش دسته‌بندی
+          } @else if (isChildMode) {
+            زیردستهٔ جدید
+          } @else {
+            دسته‌بندی جدید
+          }
+        </h2>
+        <p>
+          @if (isEditMode) {
+            تغییرات مورد نظر خود را اعمال کنید
+          } @else if (isChildMode) {
+            یک زیردسته برای «{{ selectedParentName }}» بسازید
+          } @else {
+            یک دسته‌بندی جدید برای محتوای پلتفرم بسازید
+          }
+        </p>
+      </div>
+
+      <button
+        class="close-btn"
+        (click)="close()"
+        type="button"
+        title="بستن"
+        aria-label="بستن پنجره"
+      >
+        <mat-icon>close</mat-icon>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==========================================
+       TABS NAVIGATION
+       ========================================== -->
+  <nav class="dialog-tabs" role="tablist" aria-label="بخش‌های تنظیمات دسته‌بندی">
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'basic'"
+      [attr.aria-selected]="activeTab() === 'basic'"
+      (click)="setTab('basic')"
+    >
+      <mat-icon>info</mat-icon>
+      <span>اطلاعات پایه</span>
+      @if (!isFormValid && activeTab() !== 'basic') {
+        <span class="tab-dot" title="نام دسته‌بندی الزامی است" aria-hidden="true"></span>
+      }
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'appearance'"
+      [attr.aria-selected]="activeTab() === 'appearance'"
+      (click)="setTab('appearance')"
+    >
+      <mat-icon>palette</mat-icon>
+      <span>ظاهر</span>
+    </button>
+
+    <button
+      type="button"
+      role="tab"
+      class="tab-btn"
+      [class.active]="activeTab() === 'advanced'"
+      [attr.aria-selected]="activeTab() === 'advanced'"
+      (click)="setTab('advanced')"
+    >
+      <mat-icon>tune</mat-icon>
+      <span>پیشرفته</span>
+    </button>
+  </nav>
+
+  <!-- ==========================================
+       DIALOG CONTENT
+       ========================================== -->
+  <mat-dialog-content #dialogContent class="dialog-content">
+    <!-- باکس والد — در حالت ساخت زیردسته، مسیر ایجاد را شفاف می‌کند -->
+    @if (isChildMode) {
+      <div class="parent-banner">
+        <div class="parent-banner-icon">
+          <mat-icon>account_tree</mat-icon>
+        </div>
+        <div class="parent-banner-text">
+          <span class="parent-banner-label">زیردستهٔ دستهٔ</span>
+          <strong class="parent-banner-name">{{ selectedParentName }}</strong>
+        </div>
+        <mat-icon
+          class="parent-banner-lock"
+          matTooltip="والد قفل شده است"
+          aria-label="والد قفل شده است"
+        >lock</mat-icon>
+      </div>
+    }
+
+    <!-- Live Preview Card (قابل جمع‌شدن در موبایل برای فضای بیشتر) -->
+    <section class="preview-section" [class.is-collapsed]="!isPreviewExpanded()">
+      <button
+        type="button"
+        class="preview-header"
+        (click)="togglePreview()"
+        [attr.aria-expanded]="isPreviewExpanded()"
+      >
+        <span class="preview-label">
+          <mat-icon>visibility</mat-icon>
+          <span>پیش‌نمایش زنده</span>
+        </span>
+        <span class="preview-toggle">
+          <span class="preview-toggle-text">
+            {{ isPreviewExpanded() ? 'مخفی' : 'نمایش' }}
+          </span>
+          <mat-icon [class.rotated]="!isPreviewExpanded()">expand_less</mat-icon>
+        </span>
+      </button>
+
+      @if (isPreviewExpanded()) {
+        <div class="preview-card">
+          <div
+            class="pv-icon"
+            [class.no-color]="!hasColor"
+            [style.background]="iconBackground"
+          >
+            <app-category-icon
+              [icon]="form.icon"
+              [iconType]="form.iconType"
+              [customIconUrl]="form.customIconUrl"
+              [size]="isMobile() ? 22 : 26"
+            />
+          </div>
+          <div class="pv-content">
+            <strong>{{ form.name.trim() || 'نام دسته‌بندی' }}</strong>
+            <div class="pv-meta">
+              <span
+                class="pv-badge"
+                [class.active]="form.isActive"
+                [class.inactive]="!form.isActive"
+              >
+                <mat-icon>{{ form.isActive ? 'check_circle' : 'pause_circle' }}</mat-icon>
+                <span>{{ form.isActive ? 'فعال' : 'غیرفعال' }}</span>
+              </span>
+              <span class="pv-type">
+                <mat-icon>{{ form.parent ? 'subdirectory_arrow_left' : 'folder' }}</mat-icon>
+                <span class="pv-type-text">
+                  {{ form.parent ? 'زیردستهٔ ' + selectedParentName : 'دسته اصلی' }}
+                </span>
+              </span>
+            </div>
+          </div>
+        </div>
+      }
+    </section>
+
+    <!-- ==========================================
+         TAB: BASIC INFO
+         ========================================== -->
+    @if (activeTab() === 'basic') {
+      <div class="tab-panel" role="tabpanel">
+        <!-- Name -->
+        <div class="form-group">
+          <label class="field-label" for="category-name-input">
+            <mat-icon>badge</mat-icon>
+            <span>نام دسته‌بندی</span>
+            <span class="required" aria-hidden="true">*</span>
+          </label>
+          <div class="input-wrap">
+            <input
+              id="category-name-input"
+              type="text"
+              [(ngModel)]="form.name"
+              (input)="onNameChange()"
+              placeholder="مثال: هوش مصنوعی و یادگیری ماشین"
+              maxlength="60"
+              autocomplete="off"
+              required
+            />
+            <span
+              class="char-count"
+              dir="ltr"
+              [class.warning]="form.name.length > 50"
+            >
+              {{ form.name.length }}/60
+            </span>
+          </div>
+          <span class="hint">
+            <mat-icon>lightbulb</mat-icon>
+            <span>نام واضح و توصیفی انتخاب کنید (حداقل ۲ کاراکتر)</span>
+          </span>
+        </div>
+
+        <!-- Slug -->
+        <div class="form-group">
+          <label class="field-label" for="category-slug-input">
+            <mat-icon>link</mat-icon>
+            <span>اسلاگ (Slug)</span>
+          </label>
+          <div class="input-wrap slug-input" dir="ltr">
+            <span class="url-prefix">/category/</span>
+            <input
+              id="category-slug-input"
+              type="text"
+              [(ngModel)]="form.slug"
+              placeholder="ai-machine-learning"
+              dir="ltr"
+              inputmode="url"
+              autocapitalize="none"
+              autocorrect="off"
+              spellcheck="false"
+            />
+            <button
+              type="button"
+              class="slug-regen-btn"
+              (click)="regenerateSlug()"
+              title="بازتولید اسلاگ از نام"
+              aria-label="بازتولید اسلاگ از نام"
+            >
+              <mat-icon>refresh</mat-icon>
+            </button>
+          </div>
+          <span class="hint">
+            <mat-icon>auto_awesome</mat-icon>
+            <span>
+              @if (isEditMode) {
+                تغییر اسلاگ، لینک قبلی را تغییر می‌دهد؛ لینک قدیمی به‌صورت خودکار ریدایرکت می‌شود
+              } @else {
+                به‌صورت خودکار از نام تولید می‌شود و قابل ویرایش است
+              }
+            </span>
+          </span>
+        </div>
+
+        <!-- Description -->
+        <div class="form-group">
+          <div class="field-label-row">
+            <label class="field-label" for="category-desc-input">
+              <mat-icon>description</mat-icon>
+              <span>توضیحات</span>
+              <span class="optional-tag">اختیاری</span>
+            </label>
+            <span
+              class="char-count char-count--inline"
+              dir="ltr"
+              [class.warning]="(form.description || '').length > 180"
+            >
+              {{ (form.description || '').length }}/200
+            </span>
+          </div>
+          <div class="textarea-wrap">
+            <textarea
+              id="category-desc-input"
+              [(ngModel)]="form.description"
+              rows="3"
+              maxlength="200"
+              placeholder="توضیح کوتاهی درباره این دسته‌بندی بنویسید..."
+            ></textarea>
+          </div>
+        </div>
+
+        <!-- Parent -->
+        <div class="form-group">
+          <label class="field-label" for="category-parent-select">
+            <mat-icon>account_tree</mat-icon>
+            <span>دسته والد</span>
+            @if (isParentLocked) {
+              <span class="locked-tag">
+                <mat-icon>lock</mat-icon>
+                قفل‌شده
+              </span>
+            }
+          </label>
+          @if (isParentLocked) {
+            <!-- در حالت ساخت زیردسته، والد قفل است — فقط نمایش -->
+            <div class="select-wrap is-locked">
+              <mat-icon class="select-icon">subdirectory_arrow_left</mat-icon>
+              <div class="locked-parent-value">{{ selectedParentName }}</div>
+              <mat-icon class="chevron">lock</mat-icon>
+            </div>
+            <span class="hint">
+              <mat-icon>info</mat-icon>
+              <span>این زیردسته همیشه زیر «{{ selectedParentName }}» ساخته می‌شود</span>
+            </span>
+          } @else {
+            <div class="select-wrap">
+              <mat-icon class="select-icon">{{
+                form.parent ? 'subdirectory_arrow_left' : 'folder'
+              }}</mat-icon>
+              <select id="category-parent-select" [(ngModel)]="form.parent">
+                <option [ngValue]="null">دسته اصلی (سطح بالا)</option>
+                @for (cat of parentCategories; track cat._id) {
+                  <option [ngValue]="cat._id">— {{ cat.name }}</option>
+                }
+              </select>
+              <mat-icon class="chevron">expand_more</mat-icon>
+            </div>
+            <span class="hint">
+              <mat-icon>info</mat-icon>
+              <span>برای ساخت زیردسته، می‌توانید از کارت دسته روی «افزودن زیردسته جدید» هم بزنید</span>
+            </span>
+          }
+        </div>
+      </div>
+    }
+
+    <!-- ==========================================
+         TAB: APPEARANCE
+         ========================================== -->
+    @if (activeTab() === 'appearance') {
+      <div class="tab-panel" role="tabpanel">
+        <!-- Icon Picker -->
+        <div class="form-group">
+          <span class="field-label">
+            <mat-icon>emoji_symbols</mat-icon>
+            <span>آیکون دسته‌بندی</span>
+          </span>
+
+          <button
+            class="icon-selector"
+            [class.is-open]="showIconPicker()"
+            (click)="toggleIconPicker()"
+            type="button"
+            [attr.aria-expanded]="showIconPicker()"
+          >
+            <div
+              class="selected-icon"
+              [class.no-color]="!hasColor"
+              [style.background]="iconBackground"
+            >
+              <app-category-icon
+                [icon]="form.icon"
+                [iconType]="form.iconType"
+                [customIconUrl]="form.customIconUrl"
+                [size]="24"
+              />
+            </div>
+            <div class="selector-info">
+              <strong>
+                @switch (form.iconType) {
+                  @case ('emoji') { شکلک: {{ form.icon }} }
+                  @case ('custom') { آیکون سفارشی }
+                  @default { {{ selectedIconLabel }} }
+                }
+              </strong>
+              <span>برای تغییر آیکون، شکلک یا آپلود تصویر بزنید</span>
+            </div>
+            <mat-icon class="picker-arrow" [class.rotated]="showIconPicker()">expand_more</mat-icon>
+          </button>
+
+          @if (showIconPicker()) {
+            <div class="icon-picker-panel">
+              <!-- تب‌های نوع آیکون -->
+              <div class="icon-type-tabs" role="tablist">
+                <button
+                  type="button"
+                  role="tab"
+                  class="icon-type-tab"
+                  [class.active]="activeIconTab() === 'material'"
+                  [attr.aria-selected]="activeIconTab() === 'material'"
+                  (click)="setIconTab('material')"
+                >
+                  <mat-icon>interests</mat-icon>
+                  <span>آیکون‌ها</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="icon-type-tab"
+                  [class.active]="activeIconTab() === 'emoji'"
+                  [attr.aria-selected]="activeIconTab() === 'emoji'"
+                  (click)="setIconTab('emoji')"
+                >
+                  <mat-icon>mood</mat-icon>
+                  <span>شکلک</span>
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  class="icon-type-tab"
+                  [class.active]="activeIconTab() === 'upload'"
+                  [attr.aria-selected]="activeIconTab() === 'upload'"
+                  (click)="setIconTab('upload')"
+                >
+                  <mat-icon>upload</mat-icon>
+                  <span>آپلود</span>
+                </button>
+              </div>
+
+              <!-- تب: آیکون‌ها (Material / Google) -->
+              @if (activeIconTab() === 'material') {
+                <div class="icon-search">
+                  <mat-icon>search</mat-icon>
+                  <input
+                    type="text"
+                    [ngModel]="iconSearchQuery()"
+                    (ngModelChange)="iconSearchQuery.set($event)"
+                    placeholder="جستجوی آیکون (فارسی یا انگلیسی)..."
+                    aria-label="جستجوی آیکون"
+                  />
+                  @if (iconSearchQuery()) {
+                    <button
+                      type="button"
+                      class="search-clear-btn"
+                      (click)="iconSearchQuery.set('')"
+                      aria-label="پاک کردن جستجو"
+                    >
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  }
+                </div>
+
+                <div class="icon-grid">
+                  @for (icon of filteredIcons(); track icon.value) {
+                    <button
+                      type="button"
+                      class="icon-cell"
+                      [class.selected]="
+                        (form.iconType === 'material' || form.iconType === 'google') &&
+                        form.icon === icon.value
+                      "
+                      (click)="selectIcon(icon.value)"
+                      [title]="icon.label"
+                    >
+                      <mat-icon>{{ icon.value }}</mat-icon>
+                      <span>{{ icon.label }}</span>
+                    </button>
+                  }
+                  @if (filteredIcons().length === 0) {
+                    <div class="no-icons">
+                      <mat-icon>search_off</mat-icon>
+                      <span>آیکونی یافت نشد</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- تب: شکلک‌ها -->
+              @if (activeIconTab() === 'emoji') {
+                <div class="icon-search">
+                  <mat-icon>search</mat-icon>
+                  <input
+                    type="text"
+                    [ngModel]="iconSearchQuery()"
+                    (ngModelChange)="iconSearchQuery.set($event)"
+                    placeholder="جستجوی شکلک..."
+                    aria-label="جستجوی شکلک"
+                  />
+                  @if (iconSearchQuery()) {
+                    <button
+                      type="button"
+                      class="search-clear-btn"
+                      (click)="iconSearchQuery.set('')"
+                      aria-label="پاک کردن جستجو"
+                    >
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  }
+                </div>
+
+                <div class="emoji-grid">
+                  @for (emoji of filteredEmojis(); track emoji.value) {
+                    <button
+                      type="button"
+                      class="emoji-cell"
+                      [class.selected]="form.iconType === 'emoji' && form.icon === emoji.value"
+                      (click)="selectEmoji(emoji.value)"
+                      [title]="emoji.label"
+                      [attr.aria-label]="emoji.label"
+                    >
+                      {{ emoji.value }}
+                    </button>
+                  }
+                  @if (filteredEmojis().length === 0) {
+                    <div class="no-icons">
+                      <mat-icon>search_off</mat-icon>
+                      <span>شکلکی یافت نشد</span>
+                    </div>
+                  }
+                </div>
+              }
+
+              <!-- تب: آپلود / URL سفارشی -->
+              @if (activeIconTab() === 'upload') {
+                <div class="upload-panel">
+                  @if (form.customIconUrl) {
+                    <div class="custom-preview">
+                      <div class="custom-preview__img">
+                        <img [src]="form.customIconUrl" alt="آیکون سفارشی" />
+                      </div>
+                      <div class="custom-preview__info">
+                        <strong>آیکون سفارشی فعال است</strong>
+                        <span>این تصویر در همه‌جای پروژه نمایش داده می‌شود</span>
+                      </div>
+                      <button
+                        type="button"
+                        class="custom-preview__remove"
+                        (click)="clearCustomIcon()"
+                        title="حذف آیکون سفارشی"
+                        aria-label="حذف آیکون سفارشی"
+                      >
+                        <mat-icon>delete_outline</mat-icon>
+                      </button>
+                    </div>
+                  }
+
+                  <!-- آپلود فایل -->
+                  <label class="upload-dropzone" [class.is-loading]="isUploadingIcon()">
+                    <input
+                      type="file"
+                      accept="image/png,image/jpeg,image/gif,image/webp"
+                      (change)="onIconFileSelected($event)"
+                      hidden
+                    />
+                    @if (isUploadingIcon()) {
+                      <span class="spinner spinner--primary" aria-hidden="true"></span>
+                      <strong>در حال آپلود...</strong>
+                    } @else {
+                      <span class="upload-dropzone__icon">
+                        <mat-icon>cloud_upload</mat-icon>
+                      </span>
+                      <strong>آپلود تصویر آیکون</strong>
+                      <span>PNG، JPG، GIF یا WebP — حداکثر ۲ مگابایت</span>
+                    }
+                  </label>
+
+                  <!-- یا وارد کردن URL -->
+                  <div class="url-divider"><span>یا آدرس تصویر را وارد کنید</span></div>
+                  <div class="url-input-row">
+                    <input
+                      type="url"
+                      dir="ltr"
+                      inputmode="url"
+                      [ngModel]="customIconUrlInput()"
+                      (ngModelChange)="customIconUrlInput.set($event)"
+                      placeholder="https://example.com/icon.png"
+                      aria-label="آدرس تصویر آیکون"
+                      (keyup.enter)="applyCustomIconUrl()"
+                    />
+                    <button type="button" class="url-apply-btn" (click)="applyCustomIconUrl()">
+                      <mat-icon>check</mat-icon>
+                      <span>اعمال</span>
+                    </button>
+                  </div>
+                  <span class="hint">
+                    <mat-icon>info</mat-icon>
+                    <span>آدرس مستقیم تصویر (http/https) یا مسیر محلی مثل /assets/... را وارد کنید</span>
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+
+        <!-- Color Palette (اختیاری) -->
+        <div class="form-group">
+          <span class="field-label">
+            <mat-icon>palette</mat-icon>
+            <span>رنگ دسته‌بندی</span>
+            <span class="optional-tag">اختیاری</span>
+          </span>
+
+          <div class="color-palette" role="radiogroup" aria-label="انتخاب رنگ دسته‌بندی">
+            <!-- گزینهٔ «بدون رنگ» -->
+            <button
+              type="button"
+              role="radio"
+              class="color-swatch no-color-swatch"
+              [class.selected]="!hasColor"
+              [attr.aria-checked]="!hasColor"
+              (click)="clearColor()"
+              title="بدون رنگ"
+              aria-label="بدون رنگ"
+            >
+              @if (!hasColor) {
+                <mat-icon>check</mat-icon>
+              } @else {
+                <mat-icon>block</mat-icon>
+              }
+            </button>
+
+            @for (c of colorOptions; track c.hex) {
+              <button
+                type="button"
+                role="radio"
+                class="color-swatch"
+                [class.selected]="form.color.toLowerCase() === c.hex.toLowerCase()"
+                [attr.aria-checked]="form.color.toLowerCase() === c.hex.toLowerCase()"
+                [style.background]="getColorGradient(c.hex)"
+                (click)="selectColor(c.hex)"
+                [title]="c.name"
+                [attr.aria-label]="c.name"
+              >
+                @if (form.color.toLowerCase() === c.hex.toLowerCase()) {
+                  <mat-icon>check</mat-icon>
+                }
+              </button>
+            }
+          </div>
+
+          <div class="custom-color-row">
+            <label class="color-input-label">
+              <mat-icon>colorize</mat-icon>
+              <span class="color-input-text">رنگ سفارشی:</span>
+              <input
+                type="color"
+                [ngModel]="hasColor ? normalizedColor : '#6366f1'"
+                (ngModelChange)="selectColor($event)"
+                class="custom-color"
+                aria-label="انتخاب رنگ سفارشی"
+              />
+              <span class="color-hex" [attr.dir]="hasColor ? 'ltr' : 'rtl'">
+                {{ hasColor ? form.color : 'بدون رنگ' }}
+              </span>
+            </label>
+            @if (hasColor) {
+              <button type="button" class="clear-color-btn" (click)="clearColor()">
+                <mat-icon>close</mat-icon>
+                <span>حذف رنگ</span>
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    }
+
+    <!-- ==========================================
+         TAB: ADVANCED
+         ========================================== -->
+    @if (activeTab() === 'advanced') {
+      <div class="tab-panel" role="tabpanel">
+        <!-- Order -->
+        <div class="form-group">
+          <label class="field-label" for="category-order-input">
+            <mat-icon>sort</mat-icon>
+            <span>ترتیب نمایش</span>
+          </label>
+          <div class="number-input">
+            <button
+              type="button"
+              class="num-btn"
+              (click)="decrementOrder()"
+              [disabled]="form.order <= 0"
+              aria-label="کاهش ترتیب نمایش"
+            >
+              <mat-icon>remove</mat-icon>
+            </button>
+            <input
+              id="category-order-input"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              [(ngModel)]="form.order"
+              (blur)="normalizeOrder()"
+            />
+            <button
+              type="button"
+              class="num-btn"
+              (click)="incrementOrder()"
+              aria-label="افزایش ترتیب نمایش"
+            >
+              <mat-icon>add</mat-icon>
+            </button>
+          </div>
+          <span class="hint">
+            <mat-icon>info</mat-icon>
+            <span>عدد کوچک‌تر = نمایش زودتر (اعداد از ۰ شروع می‌شوند)</span>
+          </span>
+        </div>
+
+        <!-- Active Toggle -->
+        <div class="form-group">
+          <span class="field-label">
+            <mat-icon>toggle_on</mat-icon>
+            <span>وضعیت انتشار</span>
+          </span>
+          <div class="switch-card" [class.active]="form.isActive">
+            <label class="switch-wrap">
+              <input
+                type="checkbox"
+                class="sr-only"
+                [(ngModel)]="form.isActive"
+              />
+              <span class="switch" aria-hidden="true">
+                <span class="switch-thumb"></span>
+              </span>
+              <span class="switch-info">
+                <strong>{{
+                  form.isActive ? 'دسته‌بندی فعال است' : 'دسته‌بندی غیرفعال است'
+                }}</strong>
+                <small>
+                  {{
+                    form.isActive
+                      ? 'کاربران می‌توانند این دسته را ببینند'
+                      : 'این دسته برای کاربران قابل مشاهده نیست'
+                  }}
+                </small>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Danger Zone (Edit Mode Only) -->
+        @if (isEditMode) {
+          <div class="danger-zone">
+            <div class="danger-header">
+              <mat-icon>warning</mat-icon>
+              <span>ناحیه خطرناک</span>
+            </div>
+            <div class="danger-content">
+              <div class="danger-text">
+                <strong>حذف دسته‌بندی</strong>
+                <p>این عملیات غیرقابل بازگشت است</p>
+              </div>
+              <button type="button" class="btn-danger" (click)="close()">
+                <mat-icon>delete_outline</mat-icon>
+                <span>بستن و مدیریت</span>
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </mat-dialog-content>
+
+  <!-- ==========================================
+       DIALOG FOOTER
+       ========================================== -->
+  <footer class="dialog-footer">
+    <button
+      type="button"
+      class="btn-cancel"
+      (click)="close()"
+      [disabled]="isSaving()"
+    >
+      <mat-icon>close</mat-icon>
+      <span>انصراف</span>
+    </button>
+    <button
+      type="button"
+      class="btn-save"
+      (click)="save()"
+      [disabled]="!isFormValid || isSaving()"
+    >
+      @if (!isSaving()) {
+        <span class="btn-icon-wrap">
+          <mat-icon>{{ isEditMode ? 'save' : 'check' }}</mat-icon>
+        </span>
+        <span class="btn-save-label">
+          @if (isEditMode) {
+            ذخیره تغییرات
+          } @else if (isChildMode) {
+            ایجاد زیردسته
+          } @else {
+            ایجاد دسته‌بندی
+          }
+        </span>
+        <span class="btn-shine" aria-hidden="true"></span>
+      } @else {
+        <span class="spinner" aria-hidden="true"></span>
+        <span class="btn-save-label">در حال ذخیره...</span>
+      }
+    </button>
+  </footer>
+</div>

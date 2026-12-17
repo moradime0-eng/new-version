@@ -1,0 +1,6 @@
+terminalId: 123456
+username: ******
+password: ******
+callbackUrl: https://example.com/callback
+productionUrl: https://bpm.shaparak.ir/pgwchannel/services/pgw?wsdl
+sandboxUrl: https://bpm.shaparak.ir/pgwchannel/services/pgw?wsdl

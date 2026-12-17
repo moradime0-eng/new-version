@@ -1,0 +1,1799 @@
+// ================================================================
+//  ADMIN DASHBOARD
+//  ----------------------------------------------------------------
+//  The one change that matters most is at the very top of the layout
+//  section: this component is a *container*, and every breakpoint
+//  below asks how wide the dashboard itself is — not how wide the
+//  browser is.
+//
+//  That distinction is the whole bug. An admin dashboard lives next to
+//  a sidebar, so a 1024px window might hand it 760px, and viewport
+//  media queries happily rendered a desktop layout into tablet space.
+//  Collapse the shell sidebar, open the page in a drawer, or embed it
+//  somewhere narrow and the layout now follows the room it actually has.
+//
+//  Everything else follows from a few rules:
+//    • no negative margins, no absolutely-positioned content
+//    • every grid track is minmax(0, 1fr) and every flex child can shrink
+//    • mobile gets a different layout, not a taller copy of desktop
+//    • touch targets are at least 44px, hover only where hover exists
+// ================================================================
+
+$accents: (
+  'blue': #2563eb,
+  'purple': #7c3aed,
+  'green': #15803d,
+  'rose': #e11d48,
+  'amber': #d97706,
+  'orange': #ea580c,
+  'slate': #475569,
+);
+
+$radius-sm: 10px;
+$radius-md: 14px;
+$radius-lg: 18px;
+$radius-xl: 22px;
+$transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+
+@mixin icon($size) {
+  font-size: $size;
+  width: $size;
+  height: $size;
+  flex: 0 0 auto;
+}
+
+:host {
+  display: block;
+  min-width: 0;
+}
+
+// ================================================================
+//  TOKENS + BASE
+//  Surfaces and text are custom properties rather than SCSS variables,
+//  which is why dark mode at the bottom of this file is fifteen lines
+//  instead of a second copy of the stylesheet.
+// ================================================================
+.admin-dashboard {
+  --primary: #5147c5;
+  --primary-strong: #3f379f;
+  --primary-soft: #edeafd;
+  --danger: #dc2626;
+
+  --bg: var(--bg-primary, #f3f4f8);
+  --card: var(--bg-card, #ffffff);
+  --surface: var(--bg-secondary, #f1f3f7);
+  --text: var(--text-primary, #141a2a);
+  --text-2: var(--text-secondary, #5d687e);
+  --text-3: var(--text-muted, #8b95a9);
+  --border: var(--border-color, #e3e7ef);
+  --border-strong: var(--border-hover, #ccd3e0);
+
+  --tint-base: #ffffff;
+  --skeleton: #e6e9f1;
+  --skeleton-hi: #f2f4f9;
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-md: 0 6px 18px -8px rgba(16, 24, 40, 0.16);
+
+  container-type: inline-size;
+  container-name: dashboard;
+
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: inherit;
+
+  // One accent per card drives its icon, chip, bar and hover state.
+  @each $name, $color in $accents {
+    [data-color='#{$name}'] {
+      --accent: #{$color};
+    }
+  }
+
+  [data-color] {
+    --accent-soft: color-mix(in srgb, var(--accent) 11%, var(--tint-base));
+    --accent-border: color-mix(in srgb, var(--accent) 26%, var(--tint-base));
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  a,
+  button {
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  // The old stylesheet had no focus state at all, so keyboard users
+  // were tabbing through an invisible page.
+  a:focus-visible,
+  button:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--primary) 38%, transparent);
+    outline-offset: 2px;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  p {
+    margin: 0;
+  }
+}
+
+.page-shell {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: clamp(1rem, 2.4cqw, 2rem);
+  padding-bottom: 3rem;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.label-short,
+.label-short-xs {
+  display: none;
+}
+
+// ================================================================
+//  HERO
+// ================================================================
+.dashboard-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: $radius-xl;
+  padding: clamp(1.25rem, 3cqw, 2rem);
+  color: #ffffff;
+  background: linear-gradient(135deg, #1e1a4b 0%, #3730a3 55%, #5946c4 100%);
+  box-shadow: 0 18px 40px -18px rgba(49, 46, 129, 0.55);
+}
+
+.hero-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+
+  .bg-glow {
+    position: absolute;
+    border-radius: 50%;
+    filter: blur(72px);
+  }
+
+  .glow-1 {
+    width: 420px;
+    height: 420px;
+    top: -190px;
+    inset-inline-end: -90px;
+    background: #db5a9d;
+    opacity: 0.34;
+  }
+
+  .glow-2 {
+    width: 340px;
+    height: 340px;
+    bottom: -180px;
+    inset-inline-start: 12%;
+    background: #2f8fd0;
+    opacity: 0.26;
+  }
+
+  .bg-grid {
+    position: absolute;
+    inset: 0;
+    opacity: 0.4;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.055) 1px, transparent 1px);
+    background-size: 38px 38px;
+    mask-image: linear-gradient(180deg, #000 0%, transparent 82%);
+  }
+}
+
+// A long breadcrumb scrolls inside itself instead of widening the page.
+.hero-breadcrumb {
+  display: block;
+  max-width: 100%;
+  margin-bottom: 1.35rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.hero-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  align-items: center;
+  gap: 2rem;
+}
+
+.hero-copy {
+  min-width: 0;
+  max-width: 620px;
+}
+
+.greeting-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.38rem 0.85rem;
+  margin-bottom: 0.9rem;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.13);
+  font-size: 0.82rem;
+  font-weight: 600;
+
+  mat-icon {
+    @include icon(17px);
+    color: #fcd34d;
+  }
+}
+
+.hero-title {
+  font-size: clamp(1.6rem, 3.4cqw, 2.3rem);
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+
+  .hero-highlight {
+    color: #c9c2ff;
+  }
+}
+
+.hero-desc {
+  margin-top: 0.6rem;
+  font-size: 0.94rem;
+  line-height: 1.9;
+  color: rgba(255, 255, 255, 0.82);
+  // A long admin name wraps instead of pushing the card open.
+  overflow-wrap: anywhere;
+
+  strong {
+    color: #ffffff;
+    font-weight: 700;
+  }
+}
+
+// ---- Hero actions ------------------------------------------------
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  margin-top: 1.5rem;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0.65rem 1.15rem;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform $transition,
+    background $transition,
+    border-color $transition,
+    box-shadow $transition;
+
+  mat-icon {
+    @include icon(20px);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.65;
+  }
+}
+
+.btn-hero-primary {
+  background: #ffffff;
+  color: var(--primary-strong);
+  box-shadow: 0 8px 22px -8px rgba(0, 0, 0, 0.45);
+}
+
+.btn-hero-ghost {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.btn-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #f43f5e;
+  color: #ffffff;
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-solid {
+  background: var(--primary);
+  color: #ffffff;
+}
+
+// ---- Hero overview -----------------------------------------------
+.hero-overview {
+  min-width: 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: $radius-lg;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.overview-title {
+  margin-bottom: 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.overview-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.overview-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0.7rem 0;
+
+  & + & {
+    border-top: 1px solid rgba(255, 255, 255, 0.13);
+  }
+}
+
+.overview-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.14);
+
+  mat-icon {
+    @include icon(20px);
+    color: #ddd8ff;
+  }
+}
+
+.overview-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.overview-value {
+  font-size: 1.12rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.overview-label {
+  font-size: 0.76rem;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.overview-skel {
+  display: block;
+  height: 52px;
+  border-radius: 12px;
+
+  & + & {
+    margin-top: 0.5rem;
+  }
+}
+
+// ================================================================
+//  SECTION HEADINGS
+// ================================================================
+.section-heading {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.75rem 0 0.9rem;
+}
+
+.section-title-wrap {
+  min-width: 0;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+
+  mat-icon {
+    @include icon(21px);
+    color: var(--primary);
+  }
+
+  h2 {
+    font-size: 1.08rem;
+    font-weight: 800;
+    line-height: 1.5;
+  }
+}
+
+.section-meta {
+  margin-top: 0.15rem;
+  font-size: 0.76rem;
+  color: var(--text-3);
+
+  bdi {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 0.74rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.btn-refresh {
+  min-height: 40px;
+  padding: 0.5rem 0.95rem;
+  flex: 0 0 auto;
+  background: var(--card);
+  border-color: var(--border);
+  color: var(--text-2);
+  font-size: 0.82rem;
+  box-shadow: var(--shadow-sm);
+
+  mat-icon {
+    @include icon(18px);
+  }
+
+  .is-spinning {
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+.stale-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 1.25rem;
+  padding: 0.8rem 1rem;
+  border: 1px solid color-mix(in srgb, #d97706 35%, var(--tint-base));
+  border-radius: $radius-md;
+  background: color-mix(in srgb, #d97706 9%, var(--tint-base));
+  font-size: 0.84rem;
+  line-height: 1.8;
+
+  mat-icon {
+    @include icon(19px);
+    color: #d97706;
+  }
+
+  button {
+    margin-inline-start: auto;
+    padding: 0.35rem 0.8rem;
+    border: 0;
+    border-radius: 999px;
+    background: var(--card);
+    color: var(--primary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+}
+
+// ================================================================
+//  NEEDS ATTENTION
+//  The hover used to be translateX(-3px), which in RTL pushed the card
+//  past the edge of the container and gave the page a scrollbar.
+// ================================================================
+.alerts-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(270px, 100%), 1fr));
+  gap: 0.75rem;
+}
+
+.alert-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  min-width: 0;
+  min-height: 68px;
+  padding: 0.85rem 1rem;
+  overflow: hidden;
+  border: 1px solid var(--accent-border);
+  border-radius: $radius-lg;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform $transition,
+    box-shadow $transition,
+    border-color $transition;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    inset-inline-start: 0;
+    width: 3px;
+    background: var(--accent);
+  }
+}
+
+.alert-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  background: var(--accent-soft);
+
+  mat-icon {
+    @include icon(21px);
+    color: var(--accent);
+  }
+}
+
+.alert-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+
+  strong {
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.6;
+  }
+
+  span {
+    font-size: 0.78rem;
+    line-height: 1.7;
+    color: var(--text-2);
+  }
+}
+
+.row-chevron {
+  @include icon(19px);
+  color: var(--text-3);
+  transition: transform $transition, color $transition;
+}
+
+// ================================================================
+//  KPI CARDS
+//  Whole cards are links, and the money is set in ink. Gradient text
+//  looked decorative and was the least readable number on the page.
+// ================================================================
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 1.2rem;
+  border: 1px solid var(--border);
+  border-radius: $radius-lg;
+  background: var(--card);
+  color: var(--text);
+  text-decoration: none;
+  box-shadow: var(--shadow-sm);
+  transition:
+    transform $transition,
+    box-shadow $transition,
+    border-color $transition;
+}
+
+.stat-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+}
+
+.stat-icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 13px;
+  background: var(--accent-soft);
+
+  mat-icon {
+    @include icon(22px);
+    color: var(--accent);
+  }
+}
+
+.stat-trend,
+.stat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+
+  mat-icon {
+    @include icon(14px);
+  }
+
+  &.up {
+    background: color-mix(in srgb, #15803d 12%, var(--tint-base));
+    color: #15803d;
+  }
+
+  &.down,
+  &.danger {
+    background: color-mix(in srgb, #e11d48 11%, var(--tint-base));
+    color: #e11d48;
+  }
+
+  &.warn {
+    background: color-mix(in srgb, #d97706 14%, var(--tint-base));
+    color: #b45309;
+  }
+}
+
+.stat-value {
+  font-size: 1.8rem;
+  font-weight: 800;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+
+  &.revenue {
+    font-size: 1.28rem;
+    line-height: 1.6;
+  }
+}
+
+.stat-label {
+  margin: 0.15rem 0 1rem;
+  font-size: 0.84rem;
+  color: var(--text-2);
+}
+
+.stat-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 0.85rem;
+  margin-top: auto;
+  padding-top: 0.8rem;
+  border-top: 1px dashed var(--border);
+}
+
+.footer-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-size: 0.74rem;
+  line-height: 1.7;
+  color: var(--text-2);
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+
+    &.green { background: #16a34a; }
+    &.amber { background: #f59e0b; }
+    &.rose { background: #f43f5e; }
+  }
+
+  .footer-icon {
+    @include icon(15px);
+    color: var(--text-3);
+  }
+}
+
+// ================================================================
+//  PANELS / QUICK ACCESS / SIDEBAR
+// ================================================================
+.content-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  align-items: start;
+  gap: 1.25rem;
+  margin-top: 1.25rem;
+}
+
+.panel {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: $radius-lg;
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.2rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.panel-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+
+  > mat-icon {
+    @include icon(20px);
+    color: var(--primary);
+  }
+
+  h3 {
+    font-size: 0.96rem;
+    font-weight: 800;
+    line-height: 1.5;
+  }
+}
+
+.panel-subtitle {
+  font-size: 0.76rem;
+  color: var(--text-3);
+}
+
+.panel-body {
+  padding: 0.9rem;
+}
+
+.quick-links-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.quick-link-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 68px;
+  padding: 0.75rem;
+  border: 1px solid transparent;
+  border-radius: $radius-md;
+  color: var(--text);
+  text-decoration: none;
+  transition:
+    background $transition,
+    border-color $transition,
+    transform $transition;
+}
+
+.ql-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  background: var(--accent-soft);
+
+  mat-icon {
+    @include icon(21px);
+    color: var(--accent);
+  }
+}
+
+.ql-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.ql-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.87rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.ql-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+// Two lines instead of nowrap + ellipsis, which was eating most of the
+// longer Persian descriptions.
+.ql-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.76rem;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.content-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.summary-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.8rem;
+  border-radius: $radius-md;
+  background: var(--surface);
+}
+
+.summary-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: var(--accent-soft);
+
+  mat-icon {
+    @include icon(19px);
+    color: var(--accent);
+  }
+}
+
+.summary-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.summary-value {
+  font-size: 1.02rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-label {
+  font-size: 0.72rem;
+  color: var(--text-2);
+}
+
+.health-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  &.online {
+    background: color-mix(in srgb, #15803d 12%, var(--tint-base));
+    color: #15803d;
+  }
+
+  &.degraded {
+    background: color-mix(in srgb, #d97706 14%, var(--tint-base));
+    color: #b45309;
+  }
+}
+
+.health-items {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.health-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 46px;
+  padding: 0.55rem 0.4rem;
+
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+}
+
+.health-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 0.86rem;
+  font-weight: 600;
+
+  mat-icon {
+    @include icon(19px);
+    color: var(--text-3);
+  }
+}
+
+.health-badge {
+  padding: 3px 10px;
+  flex: 0 0 auto;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+
+  &[data-tone='ok'] {
+    background: color-mix(in srgb, #15803d 12%, var(--tint-base));
+    color: #15803d;
+  }
+
+  &[data-tone='warn'] {
+    background: color-mix(in srgb, #d97706 14%, var(--tint-base));
+    color: #b45309;
+  }
+
+  &[data-tone='error'] {
+    background: color-mix(in srgb, #e11d48 11%, var(--tint-base));
+    color: #e11d48;
+  }
+}
+
+// ================================================================
+//  ACTIVITY
+// ================================================================
+.activity-panel {
+  margin-top: 1.25rem;
+}
+
+.activity-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 28px;
+    bottom: 28px;
+    inset-inline-start: 29px;
+    width: 1px;
+    background: var(--border);
+  }
+}
+
+.activity-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 0.8rem 0.75rem;
+  border-radius: $radius-md;
+}
+
+.act-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border: 3px solid var(--card);
+  border-radius: 50%;
+  background: var(--accent-soft, var(--primary-soft));
+  color: var(--accent, var(--primary));
+
+  mat-icon {
+    @include icon(16px);
+  }
+}
+
+.act-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-top: 3px;
+
+  p {
+    font-size: 0.82rem;
+    line-height: 1.85;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+}
+
+.act-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+
+  h4 {
+    min-width: 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+    line-height: 1.7;
+  }
+}
+
+.act-time {
+  flex: 0 0 auto;
+  font-size: 0.74rem;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.empty-activity,
+.state-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 2.25rem 1.25rem;
+
+  h4,
+  h2 {
+    font-size: 1rem;
+    font-weight: 800;
+  }
+
+  p {
+    max-width: 420px;
+    margin-top: 0.4rem;
+    font-size: 0.86rem;
+    line-height: 1.9;
+    color: var(--text-2);
+  }
+}
+
+.empty-icon-wrap,
+.state-icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 1rem;
+  border-radius: $radius-lg;
+  background: var(--primary-soft);
+  color: var(--primary);
+
+  mat-icon {
+    @include icon(28px);
+  }
+
+  &.is-error {
+    background: color-mix(in srgb, #e11d48 11%, var(--tint-base));
+    color: #e11d48;
+  }
+}
+
+.state-panel {
+  margin-top: 1.25rem;
+  border: 1px solid var(--border);
+  border-radius: $radius-lg;
+  background: var(--card);
+
+  .btn {
+    margin-top: 1.25rem;
+  }
+}
+
+// ================================================================
+//  SKELETON
+// ================================================================
+.dashboard-loading {
+  margin-top: 1.5rem;
+
+  .content-grid {
+    margin-top: 1.25rem;
+  }
+}
+
+.skel {
+  display: block;
+  border-radius: $radius-lg;
+}
+
+.skel-stat {
+  height: 176px;
+}
+
+.skel-panel {
+  height: 360px;
+}
+
+.shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton) 0%,
+    var(--skeleton-hi) 50%,
+    var(--skeleton) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+.shimmer-on-dark {
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.22) 50%,
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+// ================================================================
+//  HOVER — only where a pointer can actually hover. On touch these
+//  rules used to stick after a tap and leave cards floating.
+// ================================================================
+@media (hover: hover) and (pointer: fine) {
+  .btn-hero-primary:hover,
+  .btn-hero-ghost:hover,
+  .btn-solid:hover {
+    transform: translateY(-2px);
+  }
+
+  .btn-hero-ghost:hover {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.4);
+  }
+
+  .stat-card:hover,
+  .alert-item:hover {
+    transform: translateY(-3px);
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-md);
+  }
+
+  .quick-link-card:hover {
+    background: var(--surface);
+    border-color: var(--border);
+
+    .row-chevron {
+      color: var(--primary);
+      transform: translateX(-3px);
+    }
+  }
+
+  .btn-refresh:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    color: var(--primary);
+  }
+}
+
+.btn:active,
+.stat-card:active,
+.alert-item:active,
+.quick-link-card:active {
+  transform: scale(0.99);
+}
+
+// ================================================================
+//  BREAKPOINTS — all of them measure the dashboard, not the window
+// ================================================================
+
+// Sidebar is eating into the content column.
+@container dashboard (max-width: 1180px) {
+  .content-grid {
+    grid-template-columns: minmax(0, 1fr) 300px;
+  }
+
+  .hero-content {
+    grid-template-columns: minmax(0, 1fr) 280px;
+    gap: 1.5rem;
+  }
+}
+
+// Two columns no longer leave the quick links room to breathe.
+@container dashboard (max-width: 1020px) {
+  .content-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .content-sidebar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+}
+
+// Tablet: hero stacks, its overview turns into a strip, KPIs go 2 × 2.
+@container dashboard (max-width: 900px) {
+  .hero-content {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+
+  .hero-copy {
+    max-width: none;
+  }
+
+  .hero-overview {
+    padding: 0.85rem 1rem;
+  }
+
+  .overview-title {
+    display: none;
+  }
+
+  .overview-list {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .overview-item {
+    padding: 0.2rem 0.9rem;
+
+    &:first-child {
+      padding-inline-start: 0;
+    }
+
+    & + & {
+      border-top: 0;
+      border-inline-start: 1px solid rgba(255, 255, 255, 0.15);
+    }
+  }
+
+  .overview-skel {
+    height: 46px;
+
+    & + & {
+      margin-top: 0;
+      margin-inline-start: 0.6rem;
+    }
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+// ----------------------------------------------------------------
+//  MOBILE
+//  This is a different design rather than a squeezed one:
+//    • the primary action owns a full row
+//    • KPIs stay 2 × 2, so four numbers fit in one screen
+//    • quick access becomes tiles instead of ten stacked rows
+//    • timestamps move under their titles
+// ----------------------------------------------------------------
+@container dashboard (max-width: 680px) {
+  .page-shell {
+    padding: 0.75rem;
+    padding-bottom: calc(2.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dashboard-hero {
+    border-radius: 20px;
+    padding: 1.1rem;
+  }
+
+  .hero-breadcrumb {
+    margin-bottom: 1rem;
+  }
+
+  .greeting-badge {
+    margin-bottom: 0.7rem;
+    font-size: 0.78rem;
+  }
+
+  .hero-title {
+    font-size: 1.52rem;
+  }
+
+  .hero-desc {
+    font-size: 0.875rem;
+    line-height: 1.85;
+  }
+
+  .hero-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.55rem;
+    margin-top: 1.2rem;
+  }
+
+  .btn-hero-primary {
+    grid-column: 1 / -1;
+  }
+
+  .hero-actions .btn {
+    min-height: 48px;
+    padding-inline: 0.6rem;
+    font-size: 0.86rem;
+    gap: 0.4rem;
+
+    mat-icon {
+      @include icon(19px);
+    }
+  }
+
+  .label-full {
+    display: none;
+  }
+
+  .label-short {
+    display: inline;
+  }
+
+  .hero-content {
+    gap: 1.15rem;
+  }
+
+  .hero-overview {
+    padding: 0.8rem;
+  }
+
+  .overview-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.1rem 0.7rem;
+  }
+
+  .overview-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+
+    mat-icon {
+      @include icon(17px);
+    }
+  }
+
+  .overview-value {
+    font-size: 1rem;
+  }
+
+  .overview-label {
+    font-size: 0.7rem;
+    line-height: 1.5;
+  }
+
+  .section-heading {
+    align-items: center;
+    margin: 1.4rem 0 0.75rem;
+  }
+
+  .section-title h2 {
+    font-size: 1rem;
+  }
+
+  // Icon-only, but still a real 44px target with an aria-label.
+  .btn-refresh {
+    width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 12px;
+
+    .btn-refresh-text {
+      display: none;
+    }
+  }
+
+  .alerts-grid {
+    gap: 0.55rem;
+  }
+
+  .alert-item {
+    min-height: 64px;
+    padding: 0.75rem 0.85rem;
+    border-radius: 16px;
+  }
+
+  .alert-icon {
+    width: 40px;
+    height: 40px;
+  }
+
+  .alert-text strong {
+    font-size: 0.87rem;
+  }
+
+  .alert-text span {
+    font-size: 0.75rem;
+  }
+
+  .stats-grid {
+    gap: 0.625rem;
+  }
+
+  .stat-card {
+    padding: 0.9rem;
+    border-radius: 16px;
+  }
+
+  .stat-top {
+    margin-bottom: 0.75rem;
+  }
+
+  .stat-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 11px;
+
+    mat-icon {
+      @include icon(19px);
+    }
+  }
+
+  .stat-trend,
+  .stat-badge {
+    padding: 2px 6px;
+    font-size: 0.68rem;
+  }
+
+  .stat-value {
+    font-size: 1.38rem;
+
+    &.revenue {
+      font-size: 1rem;
+      line-height: 1.7;
+    }
+  }
+
+  .stat-label {
+    margin-bottom: 0.8rem;
+    font-size: 0.79rem;
+  }
+
+  // Stacked, so «۱۰۴ منتشرشده» and «۷ در انتظار» never fight for a row.
+  .stat-footer {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.2rem;
+    padding-top: 0.65rem;
+  }
+
+  .footer-item {
+    font-size: 0.71rem;
+  }
+
+  .content-grid,
+  .content-sidebar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  .content-grid {
+    margin-top: 1rem;
+  }
+
+  .panel {
+    border-radius: 18px;
+  }
+
+  .panel-header {
+    padding: 0.9rem 1rem;
+  }
+
+  .panel-body {
+    padding: 0.75rem;
+  }
+
+  .panel-subtitle {
+    display: none;
+  }
+
+  // Tiles. The label already names the destination, so the description
+  // and chevron step aside and ten destinations fit in five short rows.
+  .quick-links-grid {
+    gap: 0.6rem;
+  }
+
+  .quick-link-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.7rem;
+    min-height: 106px;
+    padding: 0.85rem;
+    border-color: var(--border);
+    border-radius: 16px;
+    background: var(--card);
+
+    .row-chevron,
+    .ql-desc {
+      display: none;
+    }
+  }
+
+  .ql-text {
+    margin-top: auto;
+  }
+
+  .ql-label {
+    font-size: 0.84rem;
+    line-height: 1.65;
+  }
+
+  .ql-badge {
+    position: absolute;
+    top: 0.75rem;
+    inset-inline-end: 0.75rem;
+  }
+
+  .summary-item {
+    padding: 0.75rem;
+  }
+
+  .summary-label {
+    line-height: 1.55;
+  }
+
+  .activity-panel {
+    margin-top: 1rem;
+  }
+
+  .activity-list::before {
+    inset-inline-start: 26px;
+  }
+
+  .activity-item {
+    gap: 0.7rem;
+    padding: 0.7rem 0.5rem;
+  }
+
+  .act-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0;
+  }
+
+  .act-time {
+    order: -1;
+    font-size: 0.71rem;
+  }
+
+  .skel-stat {
+    height: 168px;
+  }
+
+  .skel-panel {
+    height: 280px;
+  }
+
+  .state-panel .btn {
+    width: 100%;
+  }
+}
+
+// Small phones: shorten the last hero label rather than let it wrap.
+@container dashboard (max-width: 400px) {
+  .label-full-xs {
+    display: none;
+  }
+
+  .label-short-xs {
+    display: inline;
+  }
+
+  .hero-title {
+    font-size: 1.42rem;
+  }
+
+  .overview-item {
+    padding-inline: 0.55rem;
+  }
+
+  .stat-card {
+    padding: 0.8rem;
+  }
+
+  .stat-value {
+    font-size: 1.28rem;
+
+    &.revenue {
+      font-size: 0.94rem;
+    }
+  }
+
+  .quick-link-card {
+    min-height: 100px;
+    padding: 0.75rem;
+  }
+
+  .ql-label {
+    font-size: 0.81rem;
+  }
+}
+
+// 320px still gets two columns — the numbers simply get a little air
+// taken out of them. Collapsing here was never necessary.
+@container dashboard (max-width: 340px) {
+  .page-shell {
+    padding: 0.625rem;
+    padding-bottom: calc(2.25rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .dashboard-hero {
+    padding: 1rem;
+  }
+
+  .overview-item {
+    padding-inline: 0.4rem;
+  }
+
+  .summary-item {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+}
+
+// ================================================================
+//  DARK MODE
+//  Tokens only. Every rule above already reads from them.
+// ================================================================
+:host-context(.dark-theme),
+:host-context(.dark-mode),
+:host-context([data-theme='dark']) {
+  .admin-dashboard {
+    --primary: #a5a0ff;
+    --primary-strong: #3f379f;
+    --primary-soft: rgba(129, 122, 255, 0.16);
+
+    --bg: #0c1222;
+    --card: #151d30;
+    --surface: #1c263c;
+    --text: #f1f5fa;
+    --text-2: #a8b3c7;
+    --text-3: #7e8ba3;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.18);
+
+    --tint-base: #151d30;
+    --skeleton: #1c263c;
+    --skeleton-hi: #25314a;
+    --shadow-sm: none;
+    --shadow-md: 0 10px 28px -12px rgba(0, 0, 0, 0.6);
+  }
+
+  // Light-theme accents are too dark to read on a navy card.
+  [data-color='blue'] { --accent: #7aa7ff; }
+  [data-color='purple'] { --accent: #b89cff; }
+  [data-color='green'] { --accent: #4ade80; }
+  [data-color='rose'] { --accent: #fb7185; }
+  [data-color='amber'] { --accent: #fbbf24; }
+  [data-color='orange'] { --accent: #fb923c; }
+  [data-color='slate'] { --accent: #a8b3c7; }
+
+  .stat-trend.up,
+  .health-badge[data-tone='ok'],
+  .health-status.online {
+    color: #4ade80;
+  }
+
+  .stat-trend.down,
+  .stat-badge.danger,
+  .health-badge[data-tone='error'] {
+    color: #fb7185;
+  }
+
+  .stat-badge.warn,
+  .health-badge[data-tone='warn'],
+  .health-status.degraded {
+    color: #fbbf24;
+  }
+}
+
+// ================================================================
+//  REDUCED MOTION
+// ================================================================
+@media (prefers-reduced-motion: reduce) {
+  .admin-dashboard {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

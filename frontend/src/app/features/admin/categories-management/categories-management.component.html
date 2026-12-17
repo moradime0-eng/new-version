@@ -1,0 +1,557 @@
+<!--
+  مدیریت دسته‌بندی‌ها
+
+  یک ساختار واحد برای هر دو نمای شبکه‌ای و لیستی استفاده می‌شود و فقط CSS
+  چیدمان را عوض می‌کند. در نسخه‌ی قبلی، نمای لیست کپی جداگانه‌ای بود؛ برای
+  همین زیردسته‌ها را اصلاً نشان نمی‌داد و هر اصلاحی باید دو بار انجام می‌شد.
+-->
+<div class="admin-categories" dir="rtl">
+  <!--
+    کانتینر جداست و مودال حذف بیرون از آن می‌ماند. دلیلش ساده است:
+    container-type برای فرزندان fixed یک مبنای مختصات تازه می‌سازد و
+    اگر مودال داخلش باشد، به‌جای وسط صفحه وسطِ این کامپوننت بلند باز می‌شود.
+  -->
+  <div class="categories-container">
+    <div class="categories-content">
+      <!-- ================= Header ================= -->
+      <header class="page-header">
+        <div class="header-main">
+          <div class="header-title-wrap">
+            <div class="header-icon" aria-hidden="true">
+              <mat-icon>category</mat-icon>
+            </div>
+
+            <div class="header-text">
+              <p class="eyebrow">پنل مدیریت · ساختار محتوا</p>
+              <h1>مدیریت دسته‌بندی‌ها</h1>
+              <p class="header-desc">ایجاد، ویرایش و سازماندهی دسته‌بندی‌های آموزشی پلتفرم</p>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <button
+              type="button"
+              class="icon-button refresh-button"
+              [class.spinning]="isRefreshing()"
+              [disabled]="isLoading() || isRefreshing()"
+              (click)="loadCategories()"
+              title="به‌روزرسانی لیست"
+              aria-label="به‌روزرسانی لیست دسته‌بندی‌ها"
+            >
+              <mat-icon>refresh</mat-icon>
+            </button>
+
+            <button type="button" class="btn-create" (click)="openCreateDialog()">
+              <mat-icon>add</mat-icon>
+              <span>دسته‌بندی جدید</span>
+            </button>
+          </div>
+        </div>
+
+        @if (isLoading()) {
+          <div class="stats-row" aria-hidden="true">
+            @for (item of [1, 2, 3, 4, 5]; track item) {
+              <div class="skeleton-stat shimmer"></div>
+            }
+          </div>
+        } @else if (!loadError()) {
+          <section class="stats-row" aria-label="آمار دسته‌بندی‌ها">
+            <article class="stat-pill primary">
+              <div class="pill-icon"><mat-icon>folder_open</mat-icon></div>
+              <div class="pill-info">
+                <span class="pill-value">{{ formatNumber(totalCategories()) }}</span>
+                <span class="pill-label">دسته‌ی اصلی</span>
+              </div>
+            </article>
+
+            <article class="stat-pill success">
+              <div class="pill-icon"><mat-icon>check_circle</mat-icon></div>
+              <div class="pill-info">
+                <span class="pill-value">{{ formatNumber(activeCategories()) }}</span>
+                <span class="pill-label">فعال</span>
+              </div>
+            </article>
+
+            <article class="stat-pill warning">
+              <div class="pill-icon"><mat-icon>pause_circle</mat-icon></div>
+              <div class="pill-info">
+                <span class="pill-value">{{ formatNumber(inactiveCategories()) }}</span>
+                <span class="pill-label">غیرفعال</span>
+              </div>
+            </article>
+
+            <article class="stat-pill info">
+              <div class="pill-icon"><mat-icon>account_tree</mat-icon></div>
+              <div class="pill-info">
+                <span class="pill-value">{{ formatNumber(totalSubCategories()) }}</span>
+                <span class="pill-label">زیردسته</span>
+              </div>
+            </article>
+
+            <article class="stat-pill accent">
+              <div class="pill-icon"><mat-icon>school</mat-icon></div>
+              <div class="pill-info">
+                <span class="pill-value">{{ formatNumber(totalCourses()) }}</span>
+                <span class="pill-label">دوره</span>
+              </div>
+            </article>
+          </section>
+        }
+      </header>
+
+      <!-- ================= Toolbar ================= -->
+      <section class="toolbar" aria-label="جست‌وجو و فیلتر دسته‌بندی‌ها">
+        <div class="search-box" [class.has-value]="searchQuery()">
+          <mat-icon class="search-icon" aria-hidden="true">search</mat-icon>
+
+          <label class="sr-only" for="categories-search">جست‌وجو در دسته‌بندی‌ها</label>
+          <input
+            id="categories-search"
+            type="search"
+            inputmode="search"
+            autocomplete="off"
+            [ngModel]="searchQuery()"
+            (ngModelChange)="setSearchQuery($event)"
+            placeholder="جست‌وجو در دسته‌بندی‌ها و زیردسته‌ها…"
+          />
+
+          @if (searchQuery()) {
+            <button
+              type="button"
+              class="clear-btn"
+              (click)="clearSearch()"
+              title="پاک‌کردن جست‌وجو"
+              aria-label="پاک‌کردن جست‌وجو"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          }
+        </div>
+
+        <div class="toolbar-controls">
+          <label class="sort-wrap">
+            <mat-icon class="sort-icon" aria-hidden="true">sort</mat-icon>
+            <span class="sr-only">مرتب‌سازی بر اساس</span>
+            <select
+              class="sort-select"
+              [ngModel]="sortBy()"
+              (ngModelChange)="setSortBy($event)"
+              aria-label="مرتب‌سازی دسته‌بندی‌ها"
+            >
+              <option value="name">نام</option>
+              <option value="courses">بیشترین دوره</option>
+              <option value="newest">جدیدترین</option>
+            </select>
+            <mat-icon class="select-chevron" aria-hidden="true">expand_more</mat-icon>
+          </label>
+
+          <button
+            type="button"
+            class="btn-filter"
+            [class.active]="showInactive()"
+            [attr.aria-pressed]="showInactive()"
+            (click)="toggleShowInactive()"
+            title="نمایش دسته‌های غیرفعال"
+          >
+            <mat-icon>{{ showInactive() ? 'visibility' : 'visibility_off' }}</mat-icon>
+            <span>{{ showInactive() ? 'همه' : 'فقط فعال‌ها' }}</span>
+          </button>
+
+          <div class="view-toggle" role="group" aria-label="شیوه‌ی نمایش">
+            <button
+              type="button"
+              class="view-btn"
+              [class.active]="viewMode() === 'grid'"
+              [attr.aria-pressed]="viewMode() === 'grid'"
+              (click)="setViewMode('grid')"
+              title="نمای شبکه‌ای"
+              aria-label="نمای شبکه‌ای"
+            >
+              <mat-icon>grid_view</mat-icon>
+            </button>
+
+            <button
+              type="button"
+              class="view-btn"
+              [class.active]="viewMode() === 'list'"
+              [attr.aria-pressed]="viewMode() === 'list'"
+              (click)="setViewMode('list')"
+              title="نمای لیستی"
+              aria-label="نمای لیستی"
+            >
+              <mat-icon>view_list</mat-icon>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= States ================= -->
+      @if (isLoading()) {
+        <div class="loading-wrap" aria-busy="true">
+          <p class="sr-only" role="status">در حال دریافت دسته‌بندی‌ها…</p>
+
+          <div class="loading-grid" aria-hidden="true">
+            @for (item of [1, 2, 3, 4, 5, 6]; track item) {
+              <div class="skeleton-card">
+                <div class="sk-header">
+                  <div class="sk-icon shimmer"></div>
+                  <div class="sk-text">
+                    <div class="sk-line w-60 shimmer"></div>
+                    <div class="sk-line w-40 shimmer"></div>
+                  </div>
+                </div>
+                <div class="sk-body">
+                  <div class="sk-box shimmer"></div>
+                  <div class="sk-box shimmer"></div>
+                </div>
+                <div class="sk-button shimmer"></div>
+              </div>
+            }
+          </div>
+        </div>
+      } @else if (loadError()) {
+        <div class="empty-state" role="alert">
+          <div class="empty-illustration is-error"><mat-icon>cloud_off</mat-icon></div>
+          <h2>دسته‌بندی‌ها دریافت نشدند</h2>
+          <p>{{ loadError() }}</p>
+          <button type="button" class="btn-secondary" (click)="loadCategories()">
+            <mat-icon>refresh</mat-icon>
+            تلاش دوباره
+          </button>
+        </div>
+      } @else if (filteredCategories().length === 0) {
+        <div class="empty-state">
+          @if (hasActiveFilters()) {
+            <div class="empty-illustration"><mat-icon>search_off</mat-icon></div>
+            <h2>نتیجه‌ای پیدا نشد</h2>
+
+            @if (searchQuery()) {
+              <p>هیچ دسته‌بندی یا زیردسته‌ای با «{{ searchQuery() }}» جور نیست.</p>
+            } @else {
+              <p>با فیلترهای فعلی، دسته‌بندی‌ای برای نمایش وجود ندارد.</p>
+            }
+
+            <button type="button" class="btn-secondary" (click)="resetFilters()">
+              <mat-icon>restart_alt</mat-icon>
+              پاک‌کردن فیلترها
+            </button>
+          } @else {
+            <div class="empty-illustration"><mat-icon>folder_off</mat-icon></div>
+            <h2>هنوز دسته‌بندی‌ای ندارید</h2>
+            <p>اولین دسته‌بندی را بسازید تا محتوای پلتفرم از همان اول مرتب بماند.</p>
+            <button type="button" class="btn-create" (click)="openCreateDialog()">
+              <mat-icon>add</mat-icon>
+              <span>ایجاد اولین دسته‌بندی</span>
+            </button>
+          }
+        </div>
+      } @else {
+        <!-- ================= Result bar ================= -->
+        <div class="result-bar">
+          <p class="result-info" role="status">
+            <mat-icon aria-hidden="true">info</mat-icon>
+            <span>
+              <strong>{{ formatNumber(filteredCategories().length) }}</strong> دسته‌بندی و
+              <strong>{{ formatNumber(visibleSubCategories()) }}</strong> زیردسته
+              @if (searchQuery()) {
+                برای «<strong>{{ searchQuery() }}</strong>» پیدا شد
+              } @else {
+                نمایش داده می‌شود
+              }
+            </span>
+          </p>
+
+          @if (hasExpandableCategories()) {
+            <button type="button" class="text-button" (click)="toggleAllExpanded()">
+              <mat-icon>{{ allExpanded() ? 'unfold_less' : 'unfold_more' }}</mat-icon>
+              {{ allExpanded() ? 'بستن همه' : 'بازکردن همه' }}
+            </button>
+          }
+        </div>
+
+        <!-- ================= Categories ================= -->
+        <section
+          class="categories"
+          [class.view-grid]="viewMode() === 'grid'"
+          [class.view-list]="viewMode() === 'list'"
+          aria-label="لیست دسته‌بندی‌ها"
+        >
+          @for (cat of filteredCategories(); track cat._id; let i = $index) {
+            <article
+              class="cat-card"
+              [class.inactive]="!cat.isActive"
+              [class.no-color]="!hasCategoryColor(cat)"
+              [class.expanded]="isExpanded(cat._id)"
+              [style.--cat-color]="catGradient(cat, i)"
+              [style.--cat-soft]="catSoftColor(cat)"
+              [style.animation-delay]="(i % 8) * 45 + 'ms'"
+            >
+              <span class="card-accent" aria-hidden="true"></span>
+
+              <div class="card-body">
+                <div class="cat-card-header">
+                  <!-- آیکون ذخیره‌شده یا تصویر سفارشی، مثل
+                       /assets/images/categories/programming.webp -->
+                  <div class="cat-icon">
+                    <app-category-icon
+                      [icon]="cat.icon"
+                      [iconType]="cat.iconType"
+                      [customIconUrl]="cat.customIconUrl"
+                      [size]="26"
+                    />
+                  </div>
+
+                  <div class="cat-info">
+                    <h3 [title]="cat.name">{{ cat.name }}</h3>
+
+                    <div class="cat-status-line">
+                      <span class="status-badge" [class.on]="cat.isActive">
+                        <span class="status-dot" aria-hidden="true"></span>
+                        {{ cat.isActive ? 'فعال' : 'غیرفعال' }}
+                      </span>
+
+                      @if (isSearchMatch(cat.name)) {
+                        <span class="match-badge">نتیجه‌ی جست‌وجو</span>
+                      }
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    class="switch"
+                    role="switch"
+                    [class.on]="cat.isActive"
+                    [class.pending]="isToggling(cat._id)"
+                    [disabled]="isToggling(cat._id)"
+                    [attr.aria-checked]="cat.isActive"
+                    [attr.aria-label]="(cat.isActive ? 'غیرفعال‌کردن ' : 'فعال‌کردن ') + cat.name"
+                    [title]="cat.isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی'"
+                    (click)="toggleActive(cat, $event)"
+                  >
+                    <span class="switch-thumb"></span>
+                  </button>
+                </div>
+
+                <div class="cat-meta">
+                  <div class="meta-box">
+                    <span class="meta-icon"><mat-icon>school</mat-icon></span>
+                    <span class="meta-copy">
+                      <strong>{{ formatNumber(cat.totalCourses) }}</strong>
+                      <small>دوره</small>
+                    </span>
+                  </div>
+
+                  <div class="meta-box">
+                    <span class="meta-icon"><mat-icon>account_tree</mat-icon></span>
+                    <span class="meta-copy">
+                      <strong>{{ formatNumber(cat.children?.length || 0) }}</strong>
+                      <small>زیردسته</small>
+                    </span>
+                  </div>
+                </div>
+
+                @if (cat.children?.length) {
+                  <div class="sub-section">
+                    <button
+                      type="button"
+                      class="sub-toggle"
+                      [attr.aria-expanded]="isExpanded(cat._id)"
+                      [attr.aria-controls]="'subcategories-' + cat._id"
+                      (click)="toggleExpand(cat._id)"
+                    >
+                      <span class="toggle-text">
+                        <mat-icon aria-hidden="true">account_tree</mat-icon>
+                        <span>زیردسته‌ها</span>
+                        <span class="count-badge">{{ formatNumber(cat.children?.length || 0) }}</span>
+                      </span>
+                      <mat-icon class="toggle-icon" [class.rotated]="isExpanded(cat._id)">
+                        expand_more
+                      </mat-icon>
+                    </button>
+
+                    @if (isExpanded(cat._id)) {
+                      <ul class="sub-list" [id]="'subcategories-' + cat._id">
+                        @for (sub of cat.children || []; track sub._id) {
+                          <li
+                            class="sub-item"
+                            [class.inactive]="!sub.isActive"
+                            [class.matched]="isSearchMatch(sub.name)"
+                            [style.--sub-color]="catGradient(sub)"
+                            [style.--sub-soft]="catSoftColor(sub)"
+                          >
+                            <div class="sub-main">
+                              <span class="sub-icon" [class.no-color]="!hasCategoryColor(sub)">
+                                <app-category-icon
+                                  [icon]="sub.icon"
+                                  [iconType]="sub.iconType"
+                                  [customIconUrl]="sub.customIconUrl"
+                                  [size]="18"
+                                />
+                              </span>
+
+                              <span class="sub-copy">
+                                <span class="sub-name" [title]="sub.name">{{ sub.name }}</span>
+                                <span class="sub-meta">
+                                  <mat-icon aria-hidden="true">school</mat-icon>
+                                  {{ formatNumber(sub.totalCourses) }} دوره
+                                  @if (!sub.isActive) {
+                                    <span class="sub-inactive">· غیرفعال</span>
+                                  }
+                                </span>
+                              </span>
+                            </div>
+
+                            <div class="sub-actions">
+                              <button
+                                type="button"
+                                class="switch switch-sm"
+                                role="switch"
+                                [class.on]="sub.isActive"
+                                [class.pending]="isToggling(sub._id)"
+                                [disabled]="isToggling(sub._id)"
+                                [attr.aria-checked]="sub.isActive"
+                                [attr.aria-label]="
+                                  (sub.isActive ? 'غیرفعال‌کردن ' : 'فعال‌کردن ') + sub.name
+                                "
+                                [title]="sub.isActive ? 'غیرفعال‌سازی' : 'فعال‌سازی'"
+                                (click)="toggleActive(sub, $event)"
+                              >
+                                <span class="switch-thumb"></span>
+                              </button>
+
+                              <button
+                                type="button"
+                                class="btn-icon btn-edit"
+                                (click)="editCategory(sub, $event)"
+                                [attr.aria-label]="'ویرایش ' + sub.name"
+                                title="ویرایش زیردسته"
+                              >
+                                <mat-icon>edit</mat-icon>
+                              </button>
+
+                              <button
+                                type="button"
+                                class="btn-icon btn-danger"
+                                (click)="deleteSubCategory(sub, $event)"
+                                [attr.aria-label]="'حذف ' + sub.name"
+                                title="حذف زیردسته"
+                              >
+                                <mat-icon>delete_outline</mat-icon>
+                              </button>
+                            </div>
+                          </li>
+                        }
+                      </ul>
+                    }
+                  </div>
+                } @else {
+                  <p class="no-subs">
+                    <mat-icon aria-hidden="true">subdirectory_arrow_left</mat-icon>
+                    هنوز زیردسته‌ای ندارد
+                  </p>
+                }
+              </div>
+
+              <footer class="cat-footer">
+                <button type="button" class="add-sub-btn" (click)="openCreateDialog(cat)">
+                  <mat-icon>add</mat-icon>
+                  <span>افزودن زیردسته</span>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-icon btn-edit"
+                  (click)="editCategory(cat, $event)"
+                  [attr.aria-label]="'ویرایش ' + cat.name"
+                  title="ویرایش دسته‌بندی"
+                >
+                  <mat-icon>edit</mat-icon>
+                </button>
+
+                <button
+                  type="button"
+                  class="btn-icon btn-danger"
+                  (click)="deleteCategory(cat, $event)"
+                  [attr.aria-label]="'حذف ' + cat.name"
+                  title="حذف دسته‌بندی"
+                >
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </footer>
+            </article>
+          }
+        </section>
+      }
+    </div>
+  </div>
+
+  <!-- ================= Delete confirmation ================= -->
+  @if (pendingDelete(); as target) {
+    <div class="modal-backdrop" (click)="closeDeleteDialog()">
+      <section
+        class="confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="delete-dialog-title"
+        aria-describedby="delete-dialog-description"
+        (click)="$event.stopPropagation()"
+      >
+        <span class="sheet-handle" aria-hidden="true"></span>
+
+        <div class="confirm-icon" aria-hidden="true">
+          <mat-icon>delete_outline</mat-icon>
+        </div>
+
+        <h2 id="delete-dialog-title">
+          {{ target.isSubCategory ? 'زیردسته حذف شود؟' : 'دسته‌بندی حذف شود؟' }}
+        </h2>
+
+        <p id="delete-dialog-description">
+          «<strong>{{ target.category.name }}</strong>» برای همیشه حذف می‌شود و این کار
+          برگشت‌پذیر نیست.
+        </p>
+
+        @if (target.childrenCount > 0 || (target.category.totalCourses || 0) > 0) {
+          <div class="confirm-warning">
+            <mat-icon aria-hidden="true">warning_amber</mat-icon>
+            <p>
+              @if (target.childrenCount > 0) {
+                این دسته {{ formatNumber(target.childrenCount) }} زیردسته و
+                {{ formatNumber(target.category.totalCourses) }} دوره دارد؛
+              } @else {
+                این مورد {{ formatNumber(target.category.totalCourses) }} دوره دارد؛
+              }
+              ممکن است سرور تا خالی‌نشدن آن‌ها اجازه‌ی حذف ندهد.
+            </p>
+          </div>
+        }
+
+        <div class="confirm-actions">
+          <button
+            type="button"
+            class="btn-cancel"
+            [disabled]="isDeleting()"
+            (click)="closeDeleteDialog()"
+          >
+            انصراف
+          </button>
+
+          <button
+            type="button"
+            class="btn-delete"
+            [disabled]="isDeleting()"
+            (click)="confirmDelete()"
+          >
+            @if (isDeleting()) {
+              <mat-icon class="spinner">progress_activity</mat-icon>
+              در حال حذف…
+            } @else {
+              <mat-icon>delete_outline</mat-icon>
+              بله، حذف کن
+            }
+          </button>
+        </div>
+      </section>
+    </div>
+  }
+</div>

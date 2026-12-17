@@ -1,0 +1,19 @@
+{
+  "request": {
+    "merchantId": "...",
+    "amount": ..., 
+    "callbackUrl": "...",
+    "description": "...",
+    "terminalId": "...",
+    "sandbox": false
+  },
+  "response": {
+    "success": false,
+    "message": "خطای Mellat: ",
+    "details": {
+      "providerCode": "mellat",
+      "statusCode": "",
+      "rawResponse": "..."
+    }
+  }
+}

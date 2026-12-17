@@ -1,0 +1,10 @@
+terminalId: <from MellatDriverConfig.terminalId>
+userName: <from MellatDriverConfig.username>
+userPassword: <from MellatDriverConfig.password>
+orderId: <authority>
+amount: <Math.round(amount)>
+localDate: <YYYYMMDD>
+localTime: <HHMMSS>
+additionalData: <description or empty string>
+callBackUrl: <callbackUrl>
+payerId: 0

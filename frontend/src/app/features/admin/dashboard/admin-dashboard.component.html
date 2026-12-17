@@ -1,0 +1,483 @@
+<div class="admin-dashboard" dir="rtl">
+  <div class="page-shell">
+    <!-- ============================================================
+         HERO
+         A contained card, not a full-bleed banner with a negative
+         margin. The old -3rem overlap is what made the alerts and the
+         section title land on top of the gradient on small screens.
+         ============================================================ -->
+    <section class="dashboard-hero" aria-labelledby="dashboard-title">
+      <div class="hero-bg" aria-hidden="true">
+        <span class="bg-glow glow-1"></span>
+        <span class="bg-glow glow-2"></span>
+        <span class="bg-grid"></span>
+      </div>
+
+      <app-admin-breadcrumb
+        class="hero-breadcrumb on-hero"
+        label="پنل مدیریت"
+        parent="home"
+      ></app-admin-breadcrumb>
+
+      <div class="hero-content">
+        <div class="hero-copy">
+          <p class="greeting-badge">
+            <mat-icon aria-hidden="true">waving_hand</mat-icon>
+            <span>{{ currentTime() }}</span>
+          </p>
+
+          <h1 class="hero-title" id="dashboard-title">
+            پنل مدیریت <span class="hero-highlight">سیستم</span>
+          </h1>
+
+          <p class="hero-desc">
+            خوش آمدید <strong>{{ authService.userName() || 'مدیر' }}</strong> —
+            وضعیت پلتفرم و کارهایی که منتظر شما هستند، همین‌جا جمع شده‌اند.
+          </p>
+
+          <!-- On mobile this becomes a grid: the primary action takes a
+               full row, the other two share the next one. Three buttons
+               squeezed into one row was the single most broken thing in
+               the old mobile layout. -->
+          <div class="hero-actions">
+            <a routerLink="/admin/course-builder" class="btn btn-hero-primary">
+              <mat-icon aria-hidden="true">add_circle</mat-icon>
+              <span>ایجاد دوره جدید</span>
+            </a>
+
+            <a routerLink="/admin/courses" class="btn btn-hero-ghost">
+              <mat-icon aria-hidden="true">rate_review</mat-icon>
+              <span class="label-full-xs">بررسی دوره‌ها</span>
+              <span class="label-short-xs" aria-hidden="true">دوره‌ها</span>
+              <!-- Inline pill instead of an absolutely-positioned badge:
+                   overflow:hidden on the button was clipping it. -->
+              <span class="btn-badge" *ngIf="displayStats().pendingCourses > 0">
+                {{ displayStats().pendingCourses }}
+              </span>
+            </a>
+
+            <a routerLink="/admin/users" class="btn btn-hero-ghost">
+              <mat-icon aria-hidden="true">group</mat-icon>
+              <span class="label-full">مدیریت کاربران</span>
+              <span class="label-short" aria-hidden="true">کاربران</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Replaces the three floating glass cards. Those were
+             absolutely positioned, so they simply got display:none
+             below 1100px and the information vanished with them.
+             This is a real panel on desktop and a 3-up strip on mobile. -->
+        <aside class="hero-overview" aria-label="نمای کلی پلتفرم">
+          <p class="overview-title">نمای کلی پلتفرم</p>
+
+          <div class="overview-list" *ngIf="!isLoading(); else overviewSkeleton">
+            <div class="overview-item">
+              <span class="overview-icon">
+                <mat-icon aria-hidden="true">people</mat-icon>
+              </span>
+              <span class="overview-text">
+                <span class="overview-value">
+                  {{ displayStats().totalUsers | number }}
+                </span>
+                <span class="overview-label">کاربر</span>
+              </span>
+            </div>
+
+            <div class="overview-item">
+              <span class="overview-icon">
+                <mat-icon aria-hidden="true">school</mat-icon>
+              </span>
+              <span class="overview-text">
+                <span class="overview-value">
+                  {{ displayStats().totalCourses | number }}
+                </span>
+                <span class="overview-label">دوره آموزشی</span>
+              </span>
+            </div>
+
+            <div class="overview-item">
+              <span class="overview-icon">
+                <mat-icon aria-hidden="true">co_present</mat-icon>
+              </span>
+              <span class="overview-text">
+                <span class="overview-value">
+                  {{ displayStats().totalInstructors | number }}
+                </span>
+                <span class="overview-label">مدرس</span>
+              </span>
+            </div>
+          </div>
+
+          <ng-template #overviewSkeleton>
+            <div class="overview-list" aria-hidden="true">
+              <span class="overview-skel shimmer-on-dark"></span>
+              <span class="overview-skel shimmer-on-dark"></span>
+              <span class="overview-skel shimmer-on-dark"></span>
+            </div>
+          </ng-template>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ============================================================
+         LOADING
+         The skeleton uses the same grids as the real content. The old
+         one hard-coded `1fr 340px` with no breakpoint, so the loading
+         screen itself overflowed horizontally on a phone.
+         ============================================================ -->
+    <div class="dashboard-loading" *ngIf="isLoading()" role="status">
+      <span class="sr-only">در حال دریافت اطلاعات داشبورد…</span>
+      <div class="stats-grid" aria-hidden="true">
+        <span class="skel skel-stat shimmer" *ngFor="let s of skeletonStats"></span>
+      </div>
+      <div class="content-grid" aria-hidden="true">
+        <span class="skel skel-panel shimmer"></span>
+        <span class="skel skel-panel shimmer"></span>
+      </div>
+    </div>
+
+    <!-- ============================================================
+         ERROR — there was no error state at all before. A failed
+         request left a dashboard full of zeros that looked real.
+         ============================================================ -->
+    <section class="state-panel" *ngIf="!isLoading() && showErrorState()">
+      <span class="state-icon is-error">
+        <mat-icon aria-hidden="true">cloud_off</mat-icon>
+      </span>
+      <h2>اطلاعات داشبورد دریافت نشد</h2>
+      <p>ارتباط با سرور برقرار نیست. اتصال را بررسی کنید و دوباره تلاش کنید.</p>
+      <button type="button" class="btn btn-solid" (click)="retry()">
+        <mat-icon aria-hidden="true">refresh</mat-icon>
+        <span>تلاش دوباره</span>
+      </button>
+    </section>
+
+    <ng-container *ngIf="!isLoading() && !showErrorState()">
+      <!-- Stale data notice: refresh failed, old numbers still shown -->
+      <p class="stale-notice" *ngIf="showStaleNotice()" role="alert">
+        <mat-icon aria-hidden="true">warning</mat-icon>
+        <span>بروزرسانی انجام نشد؛ اعداد زیر مربوط به آخرین دریافت موفق هستند.</span>
+        <button type="button" (click)="refresh()">تلاش دوباره</button>
+      </p>
+
+      <!-- ==========================================================
+           NEEDS ATTENTION
+           ========================================================== -->
+      <section class="alerts-section" *ngIf="alerts().length > 0">
+        <div class="section-heading">
+          <div class="section-title">
+            <h2>نیازمند توجه</h2>
+            <span class="count-pill">{{ alerts().length }}</span>
+          </div>
+        </div>
+
+        <div class="alerts-grid">
+          <!-- The whole card is the link: a 60px row is a far better
+               touch target than a small «بررسی» pill in its corner. -->
+          <a
+            class="alert-item"
+            *ngFor="let alert of alerts(); trackBy: trackByRoute"
+            [routerLink]="alert.route"
+            [attr.data-color]="alert.color"
+          >
+            <span class="alert-icon">
+              <mat-icon aria-hidden="true">{{ alert.icon }}</mat-icon>
+            </span>
+            <span class="alert-text">
+              <strong>{{ alert.title }}</strong>
+              <span>{{ alert.desc }}</span>
+            </span>
+            <mat-icon class="row-chevron" aria-hidden="true">chevron_left</mat-icon>
+          </a>
+        </div>
+      </section>
+
+      <!-- ==========================================================
+           PERFORMANCE
+           ========================================================== -->
+      <div class="section-heading">
+        <div class="section-title-wrap">
+          <div class="section-title">
+            <mat-icon aria-hidden="true">analytics</mat-icon>
+            <h2>خلاصه عملکرد</h2>
+          </div>
+          <p class="section-meta" *ngIf="lastUpdated() as updated">
+            آخرین بروزرسانی:
+            <bdi dir="ltr">{{ updated | jalaliDate: 'YYYY/MM/DD HH:mm' }}</bdi>
+          </p>
+        </div>
+
+        <button
+          type="button"
+          class="btn btn-refresh"
+          (click)="refresh()"
+          [disabled]="isRefreshing()"
+          aria-label="بروزرسانی اطلاعات داشبورد"
+        >
+          <mat-icon aria-hidden="true" [class.is-spinning]="isRefreshing()">
+            refresh
+          </mat-icon>
+          <span class="btn-refresh-text">بروزرسانی</span>
+        </button>
+      </div>
+
+      <!-- KPI cards stay two-up all the way down to 320px. Collapsing to
+           one column at 480px turned four numbers into a screen and a
+           half of scrolling. -->
+      <section class="stats-grid">
+        <a class="stat-card" data-color="blue" routerLink="/admin/users">
+          <span class="stat-top">
+            <span class="stat-icon"><mat-icon aria-hidden="true">people</mat-icon></span>
+            <span class="stat-trend up" *ngIf="displayStats().newUsers > 0">
+              <mat-icon aria-hidden="true">trending_up</mat-icon>
+              <span>+{{ displayStats().newUsers | number }}</span>
+            </span>
+          </span>
+          <span class="stat-value">{{ displayStats().totalUsers | number }}</span>
+          <span class="stat-label">کل کاربران</span>
+          <span class="stat-footer">
+            <span class="footer-item">
+              <span class="dot green"></span>
+              <span>{{ displayStats().newUsers | number }} عضو جدید این ماه</span>
+            </span>
+          </span>
+        </a>
+
+        <a class="stat-card" data-color="purple" routerLink="/admin/courses">
+          <span class="stat-top">
+            <span class="stat-icon"><mat-icon aria-hidden="true">school</mat-icon></span>
+            <span class="stat-badge warn" *ngIf="displayStats().pendingCourses > 0">
+              <mat-icon aria-hidden="true">priority_high</mat-icon>
+              <span>{{ displayStats().pendingCourses }}</span>
+            </span>
+          </span>
+          <span class="stat-value">{{ displayStats().totalCourses | number }}</span>
+          <span class="stat-label">کل دوره‌ها</span>
+          <span class="stat-footer">
+            <span class="footer-item">
+              <span class="dot green"></span>
+              <span>{{ displayStats().publishedCourses }} منتشرشده</span>
+            </span>
+            <span class="footer-item">
+              <span class="dot amber"></span>
+              <span>{{ displayStats().pendingCourses }} در انتظار</span>
+            </span>
+          </span>
+        </a>
+
+        <a
+          class="stat-card is-revenue"
+          data-color="green"
+          routerLink="/admin/payments"
+        >
+          <span class="stat-top">
+            <span class="stat-icon"><mat-icon aria-hidden="true">payments</mat-icon></span>
+            <span
+              class="stat-trend"
+              *ngIf="revenueTrend() as trend"
+              [class.up]="trend.isUp"
+              [class.down]="!trend.isUp"
+            >
+              <mat-icon aria-hidden="true">
+                {{ trend.isUp ? 'trending_up' : 'trending_down' }}
+              </mat-icon>
+              <span>{{ trend.label }}</span>
+            </span>
+          </span>
+          <span class="stat-value revenue">
+            {{ displayStats().totalRevenue | toman }}
+          </span>
+          <span class="stat-label">کل درآمد</span>
+          <span class="stat-footer">
+            <span class="footer-item">
+              <mat-icon class="footer-icon" aria-hidden="true">calendar_month</mat-icon>
+              <span>این ماه: {{ displayStats().monthlyRevenue | toman }}</span>
+            </span>
+          </span>
+        </a>
+
+        <a class="stat-card" data-color="rose" routerLink="/admin/tickets">
+          <span class="stat-top">
+            <span class="stat-icon">
+              <mat-icon aria-hidden="true">support_agent</mat-icon>
+            </span>
+            <span class="stat-badge danger" *ngIf="displayStats().openTickets > 0">
+              <mat-icon aria-hidden="true">notifications_active</mat-icon>
+              <span>{{ displayStats().openTickets }}</span>
+            </span>
+          </span>
+          <span class="stat-value">{{ displayStats().openTickets | number }}</span>
+          <span class="stat-label">تیکت‌های باز</span>
+          <span class="stat-footer">
+            <span class="footer-item">
+              <span class="dot rose"></span>
+              <span>
+                {{
+                  displayStats().openTickets > 0
+                    ? 'نیاز به پاسخگویی'
+                    : 'همه تیکت‌ها پاسخ گرفته‌اند'
+                }}
+              </span>
+            </span>
+          </span>
+        </a>
+      </section>
+
+      <!-- ==========================================================
+           QUICK ACCESS + SIDEBAR
+           ========================================================== -->
+      <div class="content-grid">
+        <section class="panel quick-links-panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <mat-icon aria-hidden="true">bolt</mat-icon>
+              <div>
+                <h3>دسترسی سریع</h3>
+                <p class="panel-subtitle">بخش‌های مدیریتی پلتفرم</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-body">
+            <!-- Rows on desktop, two-up tiles on mobile. Stacking ten
+                 full-width rows is what made the old page feel endless;
+                 descriptions step aside on small screens because the
+                 label already says where the tile goes. -->
+            <nav class="quick-links-grid" aria-label="دسترسی سریع مدیریتی">
+              <a
+                class="quick-link-card"
+                *ngFor="let link of quickLinks(); trackBy: trackByRoute"
+                [routerLink]="link.route"
+                [attr.data-color]="link.color"
+              >
+                <span class="ql-icon">
+                  <mat-icon aria-hidden="true">{{ link.icon }}</mat-icon>
+                </span>
+                <span class="ql-text">
+                  <span class="ql-label">
+                    <span>{{ link.label }}</span>
+                    <span class="ql-badge" *ngIf="link.badge">{{ link.badge }}</span>
+                  </span>
+                  <span class="ql-desc">{{ link.description }}</span>
+                </span>
+                <mat-icon class="row-chevron" aria-hidden="true">chevron_left</mat-icon>
+              </a>
+            </nav>
+          </div>
+        </section>
+
+        <aside class="content-sidebar">
+          <section class="panel">
+            <div class="panel-header">
+              <div class="panel-title">
+                <mat-icon aria-hidden="true">insights</mat-icon>
+                <h3>آمار پلتفرم</h3>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div class="summary-grid">
+                <div
+                  class="summary-item"
+                  *ngFor="let item of summaryItems(); trackBy: trackByLabel"
+                  [attr.data-color]="item.color"
+                >
+                  <span class="summary-icon">
+                    <mat-icon aria-hidden="true">{{ item.icon }}</mat-icon>
+                  </span>
+                  <span class="summary-text">
+                    <span class="summary-value">{{ item.value | number }}</span>
+                    <span class="summary-label">{{ item.label }}</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-header">
+              <div class="panel-title">
+                <mat-icon aria-hidden="true">monitor_heart</mat-icon>
+                <h3>وضعیت سیستم</h3>
+              </div>
+              <span
+                class="health-status"
+                [class.online]="systemOk()"
+                [class.degraded]="!systemOk()"
+              >
+                <span class="status-dot"></span>
+                {{ systemOk() ? 'فعال' : 'نیازمند بررسی' }}
+              </span>
+            </div>
+            <div class="panel-body">
+              <ul class="health-items">
+                <li
+                  class="health-item"
+                  *ngFor="let row of healthRows(); trackBy: trackByLabel"
+                >
+                  <span class="health-info">
+                    <mat-icon aria-hidden="true">{{ row.icon }}</mat-icon>
+                    <span>{{ row.label }}</span>
+                  </span>
+                  <span class="health-badge" [attr.data-tone]="row.tone">
+                    {{ row.statusLabel }}
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <!-- ==========================================================
+           RECENT ACTIVITY
+           ========================================================== -->
+      <section class="panel activity-panel">
+        <div class="panel-header">
+          <div class="panel-title">
+            <mat-icon aria-hidden="true">history</mat-icon>
+            <h3>فعالیت‌های اخیر</h3>
+          </div>
+          <span class="count-pill" *ngIf="recentActivities().length > 0">
+            {{ recentActivities().length }}
+          </span>
+        </div>
+
+        <div class="panel-body">
+          <div class="empty-activity" *ngIf="recentActivities().length === 0">
+            <span class="empty-icon-wrap">
+              <mat-icon aria-hidden="true">event_note</mat-icon>
+            </span>
+            <h4>فعالیت اخیری ثبت نشده</h4>
+            <p>رویدادهای سیستم و کاربران، به‌محض ثبت، اینجا نمایش داده می‌شوند.</p>
+          </div>
+
+          <ol class="activity-list" *ngIf="recentActivities().length > 0">
+            <li
+              class="activity-item"
+              *ngFor="let act of recentActivities(); trackBy: trackByActivity"
+              [attr.data-type]="act.type"
+            >
+              <span class="act-icon" [attr.data-color]="act.color">
+                <mat-icon aria-hidden="true">{{ act.icon }}</mat-icon>
+              </span>
+              <div class="act-content">
+                <div class="act-header">
+                  <h4>{{ act.title }}</h4>
+                  <!-- Drops under the title on mobile instead of squeezing
+                       it into three words per line. -->
+                  <time class="act-time">
+                    <bdi dir="ltr">
+                      {{ act.time | jalaliDate: 'YYYY/MM/DD HH:mm' }}
+                    </bdi>
+                  </time>
+                </div>
+                <p>{{ act.description }}</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+      </section>
+    </ng-container>
+  </div>
+</div>

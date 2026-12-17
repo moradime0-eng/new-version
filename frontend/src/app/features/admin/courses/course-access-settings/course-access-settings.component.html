@@ -1,0 +1,723 @@
+<div
+  class="cas-root"
+  dir="rtl"
+  [class.is-mobile]="isMobile()"
+  [class.mobile-mode-all]="isMobile() && mobileMode() === 'all'"
+  [class.sheet-open]="isPreviewSheetOpen()"
+>
+  <!-- ═══════════════ DESKTOP HEADER / COMPACT MOBILE APP BAR ═══════════════ -->
+  <header class="cas-header">
+    <div class="cas-header-inner">
+      <button
+        type="button"
+        class="cas-icon-btn cas-back-btn"
+        (click)="goBack()"
+        matTooltip="بازگشت"
+        aria-label="بازگشت به فهرست دوره‌ها"
+      >
+        <mat-icon>arrow_forward</mat-icon>
+      </button>
+
+      <div class="cas-header-text">
+        <div class="cas-title-line">
+          <h1 class="cas-header-title">تنظیمات دسترسی دوره</h1>
+          @if (hasChanges()) {
+            <span class="cas-unsaved-dot" matTooltip="تغییرات ذخیره نشده" aria-label="تغییرات ذخیره نشده"></span>
+          }
+        </div>
+        <p class="cas-header-sub desktop-only">
+          پیکربندی دسترسی ترتیبی و آزادسازی زمان‌بندی‌شده محتوا
+        </p>
+        <p class="cas-header-mobile-sub mobile-only">
+          @if (mobileMode() === 'steps') {
+            مرحله {{ toFa(activeStep() + 1) }} از {{ toFa(steps.length) }} · {{ currentStep().label }}
+          } @else {
+            {{ toFa(completedSteps()) }} از {{ toFa(steps.length) }} بخش تکمیل شده
+          }
+        </p>
+      </div>
+
+      <div class="cas-header-actions desktop-only">
+        @if (hasChanges()) {
+          <span class="cas-dirty-badge">
+            <span class="cas-dirty-dot"></span>
+            تغییرات ذخیره‌نشده
+          </span>
+        }
+        <button
+          type="button"
+          class="cas-btn cas-btn-ghost"
+          (click)="resetForm()"
+          [disabled]="!canReset() || isSaving()"
+        >
+          <mat-icon>refresh</mat-icon>
+          <span>بازنشانی</span>
+        </button>
+        <button
+          type="button"
+          class="cas-btn cas-btn-primary"
+          (click)="saveSettings()"
+          [disabled]="isSaving() || !canSave()"
+        >
+          @if (isSaving()) {
+            <mat-icon class="cas-spin">sync</mat-icon>
+            <span>در حال ذخیره...</span>
+          } @else {
+            <mat-icon>check</mat-icon>
+            <span>ذخیره تغییرات</span>
+          }
+        </button>
+      </div>
+
+      <div class="cas-mobile-header-actions mobile-only">
+        <button
+          type="button"
+          class="cas-icon-btn cas-reset-icon"
+          (click)="resetForm()"
+          [disabled]="!canReset() || isSaving()"
+          matTooltip="بازنشانی تغییرات"
+          aria-label="بازنشانی تغییرات"
+        >
+          <mat-icon>restart_alt</mat-icon>
+        </button>
+        @if (hasChanges()) {
+          <span class="cas-mobile-dirty-dot" aria-label="تغییرات ذخیره نشده"></span>
+        }
+      </div>
+    </div>
+  </header>
+
+  <!-- ═══════════════ MOBILE STEP NAVIGATION ═══════════════ -->
+  @if (!isLoading() && !error()) {
+    <nav class="cas-mobile-stepper mobile-only" aria-label="بخش‌های تنظیم دسترسی">
+      <div class="cas-stepper-row">
+        <div class="cas-step-pills" role="tablist">
+          @for (step of steps; track step.id; let i = $index) {
+            <button
+              type="button"
+              role="tab"
+              class="cas-step-pill"
+              [id]="'cas-step-pill-' + step.id"
+              [class.active]="mobileMode() === 'steps' && activeStep() === i"
+              [class.complete]="stepComplete(step.id)"
+              [attr.aria-selected]="mobileMode() === 'steps' && activeStep() === i"
+              (click)="goToStep(i)"
+            >
+              <span class="cas-step-icon">
+                <mat-icon>{{ step.icon }}</mat-icon>
+              </span>
+              <span>{{ step.shortLabel }}</span>
+            </button>
+          }
+        </div>
+        <button
+          type="button"
+          class="cas-mode-toggle"
+          (click)="toggleMobileMode()"
+          [attr.aria-label]="mobileMode() === 'steps' ? 'نمایش همه بخش‌ها' : 'نمایش مرحله‌ای'"
+          [matTooltip]="mobileMode() === 'steps' ? 'نمایش همه بخش‌ها' : 'نمایش مرحله‌ای'"
+        >
+          <mat-icon>{{ mobileMode() === 'steps' ? 'view_agenda' : 'view_carousel' }}</mat-icon>
+        </button>
+      </div>
+      <div class="cas-progress-track" aria-hidden="true">
+        <div class="cas-progress-fill" [style.width.%]="progressPercent()"></div>
+      </div>
+    </nav>
+  }
+
+  <!-- ═══════════════ LOADING (SKELETON) ═══════════════ -->
+  @if (isLoading()) {
+    <main class="cas-body cas-loading-body" role="status" aria-live="polite">
+      <div class="cas-skeleton cas-skeleton-summary"></div>
+      <div class="cas-skeleton cas-skeleton-card"></div>
+      <div class="cas-skeleton cas-skeleton-card cas-skeleton-tall"></div>
+      <div class="cas-skeleton cas-skeleton-card cas-skeleton-short"></div>
+      <div class="cas-loading-label">
+        <span class="cas-loading-spinner"></span>
+        در حال بارگذاری تنظیمات دسترسی...
+      </div>
+    </main>
+  }
+
+  <!-- ═══════════════ ERROR ═══════════════ -->
+  @else if (error()) {
+    <main class="cas-body">
+      <div class="cas-error-card">
+        <div class="cas-error-icon">
+          <mat-icon>error_outline</mat-icon>
+        </div>
+        <h2>مشکلی پیش آمد</h2>
+        <p>{{ error() }}</p>
+        <div class="cas-error-actions">
+          <button type="button" class="cas-btn cas-btn-primary" (click)="loadSettings()">
+            <mat-icon>refresh</mat-icon>
+            تلاش مجدد
+          </button>
+          <button type="button" class="cas-btn cas-btn-ghost" (click)="goBack()">
+            بازگشت
+          </button>
+        </div>
+      </div>
+    </main>
+  }
+
+  <!-- ═══════════════ CONTENT ═══════════════ -->
+  @else {
+    <main class="cas-body">
+      <!-- Summary chips: horizontal-scrollable on mobile -->
+      <div class="cas-summary" aria-label="خلاصه وضعیت تنظیمات">
+        <div class="cas-chip" [class.on]="sequentialAccess().enabled">
+          <mat-icon>swap_vert</mat-icon>
+          <span>دسترسی ترتیبی:</span>
+          <strong>{{ sequentialAccess().enabled ? 'فعال' : 'غیرفعال' }}</strong>
+        </div>
+        <div class="cas-chip" [class.on]="dripContent().enabled">
+          <mat-icon>schedule</mat-icon>
+          <span>دریپ محتوا:</span>
+          <strong>{{ dripContent().enabled ? dripDescription() : 'غیرفعال' }}</strong>
+        </div>
+        @if (sequentialAccess().enabled && dripContent().enabled) {
+          <div class="cas-chip warn">
+            <mat-icon>bolt</mat-icon>
+            <strong>هر دو شرط با هم اعمال می‌شوند</strong>
+          </div>
+        }
+      </div>
+
+      <!-- ─── 1. Sequential Access ─── -->
+      <section
+        class="cas-card"
+        id="cas-section-sequential"
+        [class.mobile-hidden]="!isSectionVisible(0)"
+        [class.is-collapsed]="isSectionCollapsed('sequential')"
+      >
+        <div
+          class="cas-card-head"
+          [class.cas-clickable-head]="isMobile() && mobileMode() === 'all'"
+          (click)="onSectionHeaderClick('sequential')"
+        >
+          <div class="cas-card-icon seq">
+            <mat-icon>swap_vert</mat-icon>
+          </div>
+          <div class="cas-card-headings">
+            <h2>دسترسی ترتیبی <span class="cas-en">Sequential Access</span></h2>
+            <p>دانشجو باید درس‌ها را به ترتیب و یکی‌یکی بگذراند</p>
+          </div>
+          <div class="cas-section-meta">
+            @if (sequentialAccess().enabled) {
+              <span class="cas-section-state is-on">فعال</span>
+            } @else {
+              <span class="cas-section-state">خاموش</span>
+            }
+            @if (isMobile() && mobileMode() === 'all') {
+              <mat-icon class="cas-chevron">expand_more</mat-icon>
+            }
+          </div>
+          <mat-slide-toggle
+            class="cas-head-toggle"
+            [ngModel]="sequentialAccess().enabled"
+            (click)="$event.stopPropagation()"
+            (ngModelChange)="setSequentialEnabled($event)"
+            aria-label="فعال یا غیرفعال کردن دسترسی ترتیبی"
+          ></mat-slide-toggle>
+        </div>
+
+        @if (!isSectionCollapsed('sequential')) {
+          <div class="cas-expand" [class.open]="true">
+            <div class="cas-expand-inner">
+              <div class="cas-card-body">
+                <div class="cas-option-row">
+                  <div class="cas-option-icon seq-soft">
+                    <mat-icon>task_alt</mat-icon>
+                  </div>
+                  <div class="cas-option-text">
+                    <span class="cas-option-title">الزام تکمیل درس قبلی</span>
+                    <span class="cas-option-desc">
+                      اگر فعال باشد، درس بعدی فقط پس از علامت‌گذاری «تکمیل شده» برای درس قبلی
+                      باز می‌شود. اگر غیرفعال باشد، صرف مشاهده درس قبلی کافی است.
+                    </span>
+                  </div>
+                  <mat-slide-toggle
+                    [ngModel]="sequentialAccess().requirePreviousCompletion"
+                    (ngModelChange)="setSequentialRequirePreviousCompletion($event)"
+                    [disabled]="!sequentialAccess().enabled"
+                    aria-label="الزام تکمیل درس قبلی در دسترسی ترتیبی"
+                  ></mat-slide-toggle>
+                </div>
+
+                <div class="cas-note">
+                  <mat-icon>info</mat-icon>
+                  <span>
+                    ترتیب درس‌ها بر اساس فصل‌ها و ترتیب درسی در Course Builder اعمال می‌شود.
+                  </span>
+                </div>
+
+                <div class="cas-inline-example">
+                  <span class="cas-example-icon"><mat-icon>lock</mat-icon></span>
+                  <span>
+                    <strong>نمونه:</strong>
+                    درس ۳ پس از باز شدن درس‌های ۱ و ۲ در دسترس دانشجو قرار می‌گیرد.
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        }
+      </section>
+
+      <!-- ─── 2. Drip Content ─── -->
+      <section
+        class="cas-card"
+        id="cas-section-drip"
+        [class.mobile-hidden]="!isSectionVisible(1)"
+        [class.is-collapsed]="isSectionCollapsed('drip')"
+      >
+        <div
+          class="cas-card-head"
+          [class.cas-clickable-head]="isMobile() && mobileMode() === 'all'"
+          (click)="onSectionHeaderClick('drip')"
+        >
+          <div class="cas-card-icon drip">
+            <mat-icon>schedule</mat-icon>
+          </div>
+          <div class="cas-card-headings">
+            <h2>آزادسازی زمان‌بندی‌شده <span class="cas-en">Drip Content</span></h2>
+            <p>درس‌ها بر اساس برنامه زمانی مشخص، به‌تدریج آزاد می‌شوند</p>
+          </div>
+          <div class="cas-section-meta">
+            @if (dripContent().enabled) {
+              <span class="cas-section-state is-on">{{ dripDescription() }}</span>
+            } @else {
+              <span class="cas-section-state">خاموش</span>
+            }
+            @if (isMobile() && mobileMode() === 'all') {
+              <mat-icon class="cas-chevron">expand_more</mat-icon>
+            }
+          </div>
+          <mat-slide-toggle
+            class="cas-head-toggle"
+            [ngModel]="dripContent().enabled"
+            (click)="$event.stopPropagation()"
+            (ngModelChange)="setDripEnabled($event)"
+            aria-label="فعال یا غیرفعال کردن دریپ محتوا"
+          ></mat-slide-toggle>
+        </div>
+
+        @if (!isSectionCollapsed('drip')) {
+          <div class="cas-expand" [class.open]="true">
+            <div class="cas-expand-inner">
+              <div class="cas-card-body">
+                <div class="cas-drip-intro">
+                  <span class="cas-drip-intro-icon"><mat-icon>calendar_month</mat-icon></span>
+                  <div>
+                    <strong>برنامه آزادسازی را مشخص کنید</strong>
+                    <span>دانشجو بعد از ثبت‌نام، طبق این فاصله زمانی به درس‌ها دسترسی پیدا می‌کند.</span>
+                  </div>
+                </div>
+
+                <div class="cas-grid-2">
+                  <mat-form-field appearance="outline">
+                    <mat-label>تعداد درس در هر بازه</mat-label>
+                    <mat-select
+                      panelClass="cas-select-panel"
+                      [ngModel]="dripContent().lessonsPerInterval"
+                      (ngModelChange)="setDripLessonsPerInterval($event)"
+                      [disabled]="!dripContent().enabled"
+                    >
+                      @for (opt of lessonsPerIntervalOptions; track opt.value) {
+                        <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                      }
+                    </mat-select>
+                    <mat-hint>چند درس در هر بازه آزاد شود؟</mat-hint>
+                  </mat-form-field>
+
+                  <mat-form-field appearance="outline">
+                    <mat-label>بازه زمانی</mat-label>
+                    <mat-select
+                      panelClass="cas-select-panel"
+                      [ngModel]="dripContent().intervalHours"
+                      (ngModelChange)="setDripIntervalHours($event)"
+                      [disabled]="!dripContent().enabled"
+                    >
+                      @for (opt of intervalOptions; track opt.value) {
+                        <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                      }
+                    </mat-select>
+                    <mat-hint>فاصله بین آزادسازی‌ها</mat-hint>
+                  </mat-form-field>
+                </div>
+
+                <div class="cas-option-row">
+                  <div class="cas-option-icon drip-soft">
+                    <mat-icon>verified_user</mat-icon>
+                  </div>
+                  <div class="cas-option-text">
+                    <span class="cas-option-title">الزام تکمیل درس قبلی برای دریپ</span>
+                    <span class="cas-option-desc">
+                      اگر فعال باشد، هم باید درس قبلی کامل شده باشد و هم زمان دریپ رسیده باشد.
+                      اگر غیرفعال باشد، فقط زمان مهم است.
+                    </span>
+                  </div>
+                  <mat-slide-toggle
+                    [ngModel]="dripContent().requirePreviousCompletion"
+                    (ngModelChange)="setDripRequirePreviousCompletion($event)"
+                    [disabled]="!dripContent().enabled"
+                    aria-label="الزام تکمیل درس قبلی برای دریپ"
+                  ></mat-slide-toggle>
+                </div>
+
+                <mat-form-field appearance="outline" class="cas-full cas-time-field">
+                  <mat-label>ساعت آزادسازی در روز (اختیاری)</mat-label>
+                  <input
+                    matInput
+                    type="time"
+                    [ngModel]="dripContent().releaseAtSpecificTime || ''"
+                    (ngModelChange)="onReleaseTimeChange($event)"
+                    [disabled]="!dripContent().enabled"
+                    placeholder="مثال: 09:00"
+                  />
+                  <mat-hint>
+                    به وقت UTC. خالی بگذارید تا از زمان تکمیل درس قبلی محاسبه شود.
+                  </mat-hint>
+                </mat-form-field>
+
+                @if (dripContent().enabled && !isDripValid()) {
+                  <div class="cas-field-error" role="alert">
+                    <mat-icon>error</mat-icon>
+                    مقدار تعداد درس، بازه زمانی یا ساعت آزادسازی معتبر نیست.
+                  </div>
+                }
+
+                <!-- Live preview timeline -->
+                <div class="cas-preview-box">
+                  <div class="cas-preview-head">
+                    <span class="cas-preview-head-icon"><mat-icon>visibility</mat-icon></span>
+                    <div>
+                      <span>پیش‌نمایش زمان‌بندی برای دانشجو</span>
+                      <small>
+                        @if (dripContent().enabled) {
+                          {{ dripDescription() }}
+                        } @else {
+                          با فعال کردن دریپ، نمونه برنامه اینجا نمایش داده می‌شود.
+                        }
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      class="cas-preview-expand mobile-only"
+                      (click)="openPreviewSheet(); $event.stopPropagation()"
+                      aria-label="نمایش بزرگ برنامه زمانی"
+                    >
+                      <mat-icon>open_in_full</mat-icon>
+                    </button>
+                  </div>
+
+                  @if (dripContent().enabled && dripPreview().length > 0) {
+                    <div class="cas-timeline">
+                      @for (item of dripPreview(); track $index) {
+                        <div class="cas-timeline-item" [class.first]="item.first">
+                          <span class="cas-timeline-dot"></span>
+                          <div class="cas-timeline-body">
+                            <span class="cas-timeline-time">{{ item.time }}</span>
+                            <span class="cas-timeline-label">{{ item.label }} آزاد می‌شود</span>
+                          </div>
+                        </div>
+                      }
+                      <div class="cas-timeline-item more">
+                        <span class="cas-timeline-dot"></span>
+                        <div class="cas-timeline-body">
+                          <span class="cas-timeline-label">و الی آخر...</span>
+                        </div>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="cas-preview-disabled">
+                      <mat-icon>schedule</mat-icon>
+                      <span>با فعال‌سازی دریپ، برنامه انتشار درس‌ها اینجا دیده می‌شود.</span>
+                    </div>
+                  }
+                </div>
+
+                @if (dripContent().enabled && sequentialAccess().enabled) {
+                  <div class="cas-warning-box">
+                    <mat-icon>warning_amber</mat-icon>
+                    <p>
+                      <strong>هر دو قانون فعال‌اند:</strong>
+                      درس بعدی فقط زمانی باز می‌شود که (۱) درس قبلی کامل شده باشد و (۲) زمان
+                      دریپ فرا رسیده باشد.
+                    </p>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        }
+      </section>
+
+      <!-- ─── 3. Advanced ─── -->
+      <section
+        class="cas-card"
+        id="cas-section-advanced"
+        [class.mobile-hidden]="!isSectionVisible(2)"
+        [class.is-collapsed]="isSectionCollapsed('advanced')"
+      >
+        <div
+          class="cas-card-head"
+          [class.cas-clickable-head]="isMobile() && mobileMode() === 'all'"
+          (click)="onSectionHeaderClick('advanced')"
+        >
+          <div class="cas-card-icon adv">
+            <mat-icon>tune</mat-icon>
+          </div>
+          <div class="cas-card-headings">
+            <h2>تنظیمات پیشرفته</h2>
+            <p>کنترل‌های اضافی برای مدیریت دسترسی</p>
+          </div>
+          <div class="cas-section-meta">
+            @if (allowEnrollmentOverride()) {
+              <span class="cas-section-state is-on">استثنا مجاز</span>
+            } @else {
+              <span class="cas-section-state">پیش‌فرض</span>
+            }
+            @if (isMobile() && mobileMode() === 'all') {
+              <mat-icon class="cas-chevron">expand_more</mat-icon>
+            }
+          </div>
+        </div>
+
+        @if (!isSectionCollapsed('advanced')) {
+          <div class="cas-card-body cas-advanced-body">
+            <div class="cas-option-row">
+              <div class="cas-option-icon warning-soft">
+                <mat-icon>admin_panel_settings</mat-icon>
+              </div>
+              <div class="cas-option-text">
+                <span class="cas-option-title">اجازه استثنا برای ثبت‌نام‌های خاص</span>
+                <span class="cas-option-desc">
+                  ادمین می‌تواند برای دانشجوی خاص (VIP یا تستر) دسترسی کامل به همه درس‌ها بدهد.
+                  این گزینه در بخش مدیریت ثبت‌نام‌ها در دسترس است.
+                </span>
+              </div>
+              <mat-slide-toggle
+                [ngModel]="allowEnrollmentOverride()"
+                (ngModelChange)="setAllowEnrollmentOverride($event)"
+                aria-label="اجازه استثنا برای ثبت‌نام‌های خاص"
+              ></mat-slide-toggle>
+            </div>
+
+            <div class="cas-advanced-note">
+              <mat-icon>shield</mat-icon>
+              <span>این تنظیم فقط به مدیران اجازه می‌دهد برای ثبت‌نام خاص، محدودیت‌ها را دور بزنند.</span>
+            </div>
+          </div>
+        }
+      </section>
+
+      <!-- ─── 4. Help ─── -->
+      <section
+        class="cas-card cas-help-card"
+        id="cas-section-help"
+        [class.mobile-hidden]="!isSectionVisible(3)"
+        [class.is-collapsed]="isSectionCollapsed('help')"
+      >
+        <div
+          class="cas-card-head"
+          [class.cas-clickable-head]="isMobile() && mobileMode() === 'all'"
+          (click)="onSectionHeaderClick('help')"
+        >
+          <div class="cas-card-icon help">
+            <mat-icon>lightbulb</mat-icon>
+          </div>
+          <div class="cas-card-headings">
+            <h2>راهنما و مثال‌ها</h2>
+            <p>کدام حالت برای دوره شما مناسب است؟</p>
+          </div>
+          @if (isMobile() && mobileMode() === 'all') {
+            <mat-icon class="cas-chevron">expand_more</mat-icon>
+          }
+        </div>
+
+        @if (!isSectionCollapsed('help')) {
+          <div class="cas-card-body cas-help-body">
+            <div class="cas-help-grid">
+              <div class="cas-help-item">
+                <h4><mat-icon>swap_vert</mat-icon> دسترسی ترتیبی</h4>
+                <ul>
+                  <li>مناسب دوره‌های پیش‌نیازدار مثل برنامه‌نویسی</li>
+                  <li>درس ۳ بدون درس ۱ و ۲ باز نمی‌شود</li>
+                  <li>ترتیب از Course Builder خوانده می‌شود</li>
+                </ul>
+              </div>
+              <div class="cas-help-item">
+                <h4><mat-icon>schedule</mat-icon> دریپ محتوا</h4>
+                <ul>
+                  <li>مناسب کنترل سرعت یادگیری</li>
+                  <li>مثال: هر روز یک درس یا هر هفته دو درس</li>
+                  <li>شمارش از لحظه ثبت‌نام دانشجو شروع می‌شود</li>
+                </ul>
+              </div>
+              <div class="cas-help-item">
+                <h4><mat-icon>bolt</mat-icon> ترکیب هر دو</h4>
+                <ul>
+                  <li>قوی‌ترین حالت کنترل دسترسی</li>
+                  <li>مثال: درس بعدی ۲۴ ساعت پس از تکمیل درس قبلی</li>
+                  <li>جلوگیری از پرش و مطالعه شتاب‌زده</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        }
+      </section>
+    </main>
+  }
+
+  <!-- ═══════════════ MOBILE STICKY ACTION BAR ═══════════════ -->
+  @if (isMobile() && !isLoading() && !error()) {
+    <div class="cas-mobile-action-bar mobile-only" role="region" aria-label="عملیات تنظیمات">
+      @if (mobileMode() === 'steps' && activeStep() > 0) {
+        <button type="button" class="cas-bar-secondary" (click)="prevStep()" aria-label="بخش قبلی">
+          <mat-icon>arrow_forward</mat-icon>
+          <span>قبلی</span>
+        </button>
+      }
+
+      <button
+        type="button"
+        class="cas-bar-preview"
+        [class.icon-only]="mobileMode() === 'steps' && activeStep() > 0"
+        (click)="openPreviewSheet()"
+        aria-label="پیش‌نمایش خلاصه تنظیمات"
+      >
+        <mat-icon>visibility</mat-icon>
+        @if (!(mobileMode() === 'steps' && activeStep() > 0)) {
+          <span>پیش‌نمایش</span>
+        }
+      </button>
+
+      @if (mobileMode() === 'steps' && !isLastStep()) {
+        <button type="button" class="cas-btn cas-btn-primary cas-bar-primary" (click)="nextStep()">
+          <span>ادامه: {{ steps[activeStep() + 1].shortLabel }}</span>
+          <mat-icon>arrow_back</mat-icon>
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="cas-btn cas-btn-primary cas-bar-primary"
+          (click)="saveSettings()"
+          [disabled]="isSaving() || !canSave()"
+        >
+          @if (isSaving()) {
+            <mat-icon class="cas-spin">sync</mat-icon>
+            <span>ذخیره...</span>
+          } @else {
+            <mat-icon>check</mat-icon>
+            <span>ذخیره تغییرات</span>
+          }
+        </button>
+      }
+    </div>
+  }
+
+  <!-- ═══════════════ MOBILE PREVIEW BOTTOM SHEET ═══════════════ -->
+  @if (isPreviewSheetOpen()) {
+    <div class="cas-sheet-backdrop" (click)="closePreviewSheet()" role="presentation"></div>
+    <section class="cas-preview-sheet" role="dialog" aria-modal="true" aria-label="پیش‌نمایش دسترسی دوره">
+      <button type="button" class="cas-sheet-handle-wrap" (click)="closePreviewSheet()" aria-label="بستن پیش‌نمایش">
+        <span class="cas-sheet-handle"></span>
+      </button>
+
+      <div class="cas-sheet-header">
+        <div class="cas-card-icon drip"><mat-icon>visibility</mat-icon></div>
+        <div class="cas-sheet-heading">
+          <h2>پیش‌نمایش دسترسی دانشجو</h2>
+          <p>{{ dripContent().enabled ? dripDescription() : 'بر اساس تنظیمات فعلی دوره' }}</p>
+        </div>
+        <button type="button" class="cas-icon-btn" (click)="closePreviewSheet()" aria-label="بستن">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+
+      <div class="cas-sheet-body">
+        <div class="cas-sheet-rule-row" [class.is-off]="!sequentialAccess().enabled">
+          <span class="cas-sheet-rule-icon seq-soft"><mat-icon>swap_vert</mat-icon></span>
+          <span class="cas-sheet-rule-text">
+            <strong>دسترسی ترتیبی</strong>
+            <small>
+              @if (sequentialAccess().enabled) {
+                {{ sequentialAccess().requirePreviousCompletion ? 'درس قبلی باید تکمیل شود' : 'مشاهده درس قبلی کافی است' }}
+              } @else {
+                غیرفعال
+              }
+            </small>
+          </span>
+          <span class="cas-sheet-rule-state" [class.on]="sequentialAccess().enabled">
+            {{ sequentialAccess().enabled ? 'فعال' : 'خاموش' }}
+          </span>
+        </div>
+
+        <div class="cas-sheet-rule-row" [class.is-off]="!dripContent().enabled">
+          <span class="cas-sheet-rule-icon drip-soft"><mat-icon>schedule</mat-icon></span>
+          <span class="cas-sheet-rule-text">
+            <strong>دریپ محتوا</strong>
+            <small>
+              @if (dripContent().enabled) {
+                {{ dripDescription() }}
+              } @else {
+                غیرفعال
+              }
+            </small>
+          </span>
+          <span class="cas-sheet-rule-state" [class.on]="dripContent().enabled">
+            {{ dripContent().enabled ? 'فعال' : 'خاموش' }}
+          </span>
+        </div>
+
+        @if (dripContent().enabled && dripPreview().length > 0) {
+          <div class="cas-preview-box cas-sheet-timeline">
+            <div class="cas-preview-head">
+              <span class="cas-preview-head-icon"><mat-icon>timeline</mat-icon></span>
+              <div>
+                <span>برنامه آزادسازی نمونه</span>
+                <small>شروع محاسبه از لحظه ثبت‌نام</small>
+              </div>
+            </div>
+            <div class="cas-timeline">
+              @for (item of dripPreview(); track $index) {
+                <div class="cas-timeline-item" [class.first]="item.first">
+                  <span class="cas-timeline-dot"></span>
+                  <div class="cas-timeline-body">
+                    <span class="cas-timeline-time">{{ item.time }}</span>
+                    <span class="cas-timeline-label">{{ item.label }} آزاد می‌شود</span>
+                  </div>
+                </div>
+              }
+              <div class="cas-timeline-item more">
+                <span class="cas-timeline-dot"></span>
+                <div class="cas-timeline-body"><span class="cas-timeline-label">و الی آخر...</span></div>
+              </div>
+            </div>
+          </div>
+        }
+
+        <div class="cas-sheet-footnote">
+          <mat-icon>info</mat-icon>
+          <span>این پیش‌نمایش نمونه است؛ دسترسی واقعی بر اساس وضعیت ثبت‌نام و تکمیل درس محاسبه می‌شود.</span>
+        </div>
+      </div>
+
+      <div class="cas-sheet-footer">
+        <button type="button" class="cas-bar-secondary" (click)="closePreviewSheet()">ادامه تنظیمات</button>
+        <button
+          type="button"
+          class="cas-btn cas-btn-primary cas-bar-primary"
+          (click)="closePreviewSheet(); saveSettings()"
+          [disabled]="isSaving() || !canSave()"
+        >
+          <mat-icon>{{ isSaving() ? 'sync' : 'check' }}</mat-icon>
+          <span>{{ isSaving() ? 'ذخیره...' : 'ذخیره تغییرات' }}</span>
+        </button>
+      </div>
+    </section>
+  }
+</div>

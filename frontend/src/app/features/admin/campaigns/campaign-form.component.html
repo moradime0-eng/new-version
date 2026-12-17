@@ -1,0 +1,1098 @@
+<div
+  class="campaign-builder-page"
+  dir="rtl"
+  [class.is-mobile]="isMobile()"
+  [class.mobile-mode-steps]="isMobile() && mobileMode() === 'steps'"
+  [class.mobile-mode-all]="isMobile() && mobileMode() === 'all'"
+  [class.sheet-open]="isPreviewSheetOpen()"
+>
+
+  <!-- ═══════════════ HEADER (Desktop + Compact Sticky Mobile) ═══════════════ -->
+  <header class="builder-header">
+    <div class="header-main">
+      <button
+        class="btn-back"
+        (click)="onCancel()"
+        matTooltip="بازگشت به لیست"
+        aria-label="بازگشت به لیست کمپین‌ها"
+        type="button"
+      >
+        <mat-icon>arrow_forward</mat-icon>
+      </button>
+
+      <div class="header-text">
+        <div class="title-row">
+          <h1 class="page-title">{{ isEditMode() ? 'ویرایش کمپین' : 'طراحی کمپین جدید' }}</h1>
+          @if (isFormDirty()) {
+            <span class="unsaved-dot" matTooltip="تغییرات ذخیره نشده" aria-label="تغییرات ذخیره نشده"></span>
+          }
+        </div>
+        <p class="page-subtitle desktop-only">
+          {{ isEditMode() ? 'تغییر تنظیمات کمپین فعلی' : 'تنظیمات و ظاهر کمپین فروش ویژه خود را بسازید' }}
+        </p>
+        <p class="page-subtitle mobile-only">
+          @if (mobileMode() === 'steps') {
+            مرحله {{ activeStep() + 1 }} از {{ steps.length }} · {{ currentStep().shortLabel }}
+          } @else {
+            {{ completedStepsCount() }} از {{ steps.length }} بخش تکمیل شده
+          }
+        </p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <!-- Status Toggle (compact pill on mobile, full label on desktop) -->
+      <div class="status-toggle-wrapper" [class.is-active]="isActiveControl.value">
+        <mat-slide-toggle
+          [formControl]="isActiveControl"
+          color="primary"
+          aria-label="وضعیت فعال بودن کمپین"
+        >
+          <span class="toggle-label" [class.is-active]="isActiveControl.value">
+            <mat-icon class="toggle-icon desktop-only">
+              {{ isActiveControl.value ? 'check_circle' : 'pause_circle' }}
+            </mat-icon>
+            <span>{{ isActiveControl.value ? 'فعال' : 'پیش‌نویس' }}</span>
+          </span>
+        </mat-slide-toggle>
+      </div>
+
+      <!-- Desktop Save Button (moved to sticky bottom bar on mobile) -->
+      <button
+        class="btn-save desktop-only"
+        (click)="onSubmit()"
+        [disabled]="isSubmitting()"
+        [class.is-incomplete]="!isFormValid()"
+        type="button"
+      >
+        @if (isSubmitting()) {
+          <mat-spinner diameter="18" color="accent"></mat-spinner>
+          <span>در حال ذخیره...</span>
+        } @else {
+          <mat-icon>{{ isEditMode() ? 'save' : 'rocket_launch' }}</mat-icon>
+          <span>{{ isEditMode() ? 'ذخیره تغییرات' : 'ایجاد و انتشار' }}</span>
+        }
+      </button>
+    </div>
+  </header>
+
+  @if (isLoading()) {
+    <div class="loading-state" role="status" aria-live="polite">
+      <div class="loading-spinner-wrapper">
+        <mat-spinner diameter="44"></mat-spinner>
+      </div>
+      <p>در حال بارگذاری اطلاعات کمپین...</p>
+    </div>
+  } @else {
+
+    <!-- ═══════════════ MOBILE STICKY STEPPER & VIEW SWITCH ═══════════════ -->
+    <nav class="mobile-stepper" aria-label="مراحل ساخت کمپین">
+      <div class="mobile-stepper-row">
+        <div class="step-pills" role="tablist">
+          @for (step of steps; track step.id; let i = $index) {
+            <button
+              type="button"
+              role="tab"
+              class="step-pill"
+              [attr.aria-selected]="mobileMode() === 'steps' && activeStep() === i"
+              [class.is-active]="mobileMode() === 'steps' && activeStep() === i"
+              [class.is-complete]="stepStatuses()[step.id].complete && !stepStatuses()[step.id].hasError"
+              [class.has-error]="stepStatuses()[step.id].hasError"
+              (click)="goToStep(i)"
+            >
+              <span class="step-pill-badge">
+                @if (stepStatuses()[step.id].hasError) {
+                  <mat-icon>priority_high</mat-icon>
+                } @else if (stepStatuses()[step.id].complete && !(mobileMode() === 'steps' && activeStep() === i)) {
+                  <mat-icon>check</mat-icon>
+                } @else {
+                  <mat-icon>{{ step.icon }}</mat-icon>
+                }
+              </span>
+              <span class="step-pill-label">{{ step.shortLabel }}</span>
+            </button>
+          }
+        </div>
+
+        <button
+          type="button"
+          class="mode-switch-btn"
+          (click)="toggleMobileMode()"
+          [attr.aria-label]="mobileMode() === 'steps' ? 'نمایش همه بخش‌ها' : 'نمایش مرحله‌ای'"
+          [matTooltip]="mobileMode() === 'steps' ? 'نمایش همه بخش‌ها' : 'نمایش مرحله‌ای'"
+        >
+          <mat-icon>{{ mobileMode() === 'steps' ? 'view_agenda' : 'view_carousel' }}</mat-icon>
+        </button>
+      </div>
+
+      <!-- Thin completion progress bar -->
+      <div class="mobile-progress-track" aria-hidden="true">
+        <div class="mobile-progress-fill" [style.width.%]="progressPercent()"></div>
+      </div>
+    </nav>
+
+    <!-- ═══════════════ MOBILE SLIM LIVE BANNER PEEK ═══════════════ -->
+    <button
+      type="button"
+      class="mobile-banner-peek"
+      [attr.data-theme]="livePreview().theme || 'fire'"
+      [ngStyle]="livePreviewStyle()"
+      (click)="openPreviewSheet()"
+      aria-label="باز کردن پیش‌نمایش کامل بنر و خلاصه تنظیمات"
+    >
+      <span class="peek-bg" aria-hidden="true"></span>
+      <span class="peek-inner">
+        <span class="peek-icon">
+          <mat-icon>{{ getThemeIconPreview() }}</mat-icon>
+        </span>
+        <span class="peek-text">
+          {{ livePreview().bannerText?.trim() || 'پیش‌نمایش زنده بنر — برای مشاهده کامل لمس کنید' }}
+        </span>
+        <span class="peek-cta">
+          <mat-icon>visibility</mat-icon>
+          <span>نمایش</span>
+        </span>
+      </span>
+    </button>
+
+    <div class="builder-layout">
+
+      <!-- ═══════════════ FORM COLUMN (RIGHT ON DESKTOP) ═══════════════ -->
+      <main class="form-column">
+        <form [formGroup]="form" class="form-sections" (ngSubmit)="onSubmit()" novalidate>
+
+          <!-- ─── 1. Content & Text ─── -->
+          <section
+            class="form-section"
+            id="section-content"
+            [class.mobile-hidden]="!isSectionVisible(0)"
+            [class.is-collapsed]="isSectionCollapsed('content')"
+          >
+            <div
+              class="section-header"
+              [class.is-clickable]="isMobile() && mobileMode() === 'all'"
+              (click)="onSectionHeaderClick('content')"
+            >
+              <div class="section-icon gradient-icon">
+                <mat-icon>edit_note</mat-icon>
+              </div>
+              <div class="section-heading">
+                <h2 class="section-title">محتوا و متن بنر</h2>
+                <p class="section-desc">عنوان مدیریتی و متنی که کاربران در بنر می‌بینند</p>
+              </div>
+              <span class="section-mobile-meta">
+                @if (stepStatuses().content.hasError) {
+                  <span class="section-status-dot error" aria-label="دارای خطا"></span>
+                } @else if (stepStatuses().content.complete) {
+                  <mat-icon class="section-status-check">check_circle</mat-icon>
+                }
+                @if (isMobile() && mobileMode() === 'all') {
+                  <mat-icon class="section-chevron">expand_more</mat-icon>
+                }
+              </span>
+            </div>
+
+            @if (!isSectionCollapsed('content')) {
+              <div class="section-body">
+                <!-- Title Input -->
+                <div class="form-group">
+                  <div class="label-row">
+                    <label class="form-label" for="inp-title">
+                      عنوان داخلی کمپین
+                      <span class="required-dot"></span>
+                    </label>
+                    <span class="label-counter" [class.is-over]="(form.get('title')?.value?.length || 0) > 100">
+                      {{ form.get('title')?.value?.length || 0 }}/100
+                    </span>
+                  </div>
+                  <div
+                    class="input-wrapper"
+                    [class.focused]="titleFocused"
+                    [class.has-error]="hasError('title','required') || hasError('title','minlength') || hasError('title','maxlength')"
+                    [class.has-value]="form.get('title')?.value"
+                  >
+                    <mat-icon class="input-icon">title</mat-icon>
+                    <input
+                      id="inp-title"
+                      type="text"
+                      formControlName="title"
+                      maxlength="100"
+                      placeholder="مثال: بلک فرایدی ۱۴۰۴"
+                      (focus)="titleFocused = true"
+                      (blur)="titleFocused = false; bumpRevision()"
+                      autocomplete="off"
+                    >
+                  </div>
+                  @if (hasError('title', 'required')) {
+                    <p class="field-error"><mat-icon>error</mat-icon> عنوان کمپین الزامی است</p>
+                  } @else if (hasError('title', 'minlength')) {
+                    <p class="field-error"><mat-icon>error</mat-icon> حداقل ۳ کاراکتر وارد کنید</p>
+                  } @else if (hasError('title', 'maxlength')) {
+                    <p class="field-error"><mat-icon>error</mat-icon> حداکثر ۱۰۰ کاراکتر مجاز است</p>
+                  }
+                </div>
+
+                <!-- Banner Text Input -->
+                <div class="form-group">
+                  <div class="label-row">
+                    <label class="form-label" for="inp-banner">
+                      متن نمایشی بنر
+                      <span class="required-dot"></span>
+                    </label>
+                    <span class="label-counter" [class.is-over]="(form.get('bannerText')?.value?.length || 0) > 300">
+                      {{ form.get('bannerText')?.value?.length || 0 }}/300
+                    </span>
+                  </div>
+                  <div
+                    class="input-wrapper textarea-wrapper"
+                    [class.focused]="bannerFocused"
+                    [class.has-error]="hasError('bannerText','required') || hasError('bannerText','maxlength')"
+                    [class.has-value]="form.get('bannerText')?.value"
+                  >
+                    <mat-icon class="input-icon textarea-icon">campaign</mat-icon>
+                    <textarea
+                      id="inp-banner"
+                      formControlName="bannerText"
+                      rows="3"
+                      maxlength="300"
+                      placeholder="جشنواره تخفیف‌های ویژه مکتب‌خونه شروع شد! تا ۵۰٪ تخفیف..."
+                      (focus)="bannerFocused = true"
+                      (blur)="bannerFocused = false; bumpRevision()"
+                    ></textarea>
+                  </div>
+                  @if (hasError('bannerText', 'required')) {
+                    <p class="field-error"><mat-icon>error</mat-icon> متن بنر الزامی است</p>
+                  } @else if (hasError('bannerText', 'maxlength')) {
+                    <p class="field-error"><mat-icon>error</mat-icon> حداکثر ۳۰۰ کاراکتر مجاز است</p>
+                  }
+                  <p class="field-hint"><mat-icon>info</mat-icon> این متن در نوار بالای سایت به کاربران نمایش داده می‌شود</p>
+                </div>
+              </div>
+            }
+          </section>
+
+          <!-- ─── 2. Visual Theme & Custom Colors ─── -->
+          <section
+            class="form-section"
+            id="section-appearance"
+            [class.mobile-hidden]="!isSectionVisible(1)"
+            [class.is-collapsed]="isSectionCollapsed('appearance')"
+          >
+            <div
+              class="section-header"
+              [class.is-clickable]="isMobile() && mobileMode() === 'all'"
+              (click)="onSectionHeaderClick('appearance')"
+            >
+              <div class="section-icon gradient-icon palette-icon">
+                <mat-icon>palette</mat-icon>
+              </div>
+              <div class="section-heading">
+                <h2 class="section-title">ظاهر و رنگ‌بندی بنر</h2>
+                <p class="section-desc">تم آماده انتخاب کنید یا رنگ و گرادیان سفارشی بسازید</p>
+              </div>
+              <span class="section-mobile-meta">
+                @if (stepStatuses().appearance.complete) {
+                  <mat-icon class="section-status-check">check_circle</mat-icon>
+                }
+                @if (isMobile() && mobileMode() === 'all') {
+                  <mat-icon class="section-chevron">expand_more</mat-icon>
+                }
+              </span>
+            </div>
+
+            @if (!isSectionCollapsed('appearance')) {
+              <div class="section-body color-picker-body">
+                <app-campaign-color-picker
+                  [theme]="form.get('theme')?.value || 'fire'"
+                  [colors]="form.get('colors')?.value || null"
+                  (themeChange)="onThemePicked($event)"
+                  (colorsChange)="onColorsPicked($event)"
+                ></app-campaign-color-picker>
+              </div>
+            }
+          </section>
+
+          <!-- ─── 3. Timing ─── -->
+          <section
+            class="form-section"
+            id="section-timing"
+            [class.mobile-hidden]="!isSectionVisible(2)"
+            [class.is-collapsed]="isSectionCollapsed('timing')"
+          >
+            <div
+              class="section-header"
+              [class.is-clickable]="isMobile() && mobileMode() === 'all'"
+              (click)="onSectionHeaderClick('timing')"
+            >
+              <div class="section-icon gradient-icon calendar-icon">
+                <mat-icon>calendar_month</mat-icon>
+              </div>
+              <div class="section-heading">
+                <h2 class="section-title">زمان‌بندی اجرا</h2>
+                <p class="section-desc">تاریخ شروع و پایان کمپین را مشخص کنید</p>
+              </div>
+              <span class="section-mobile-meta">
+                @if (stepStatuses().timing.hasError) {
+                  <span class="section-status-dot error" aria-label="دارای خطا"></span>
+                } @else if (stepStatuses().timing.complete) {
+                  <mat-icon class="section-status-check">check_circle</mat-icon>
+                }
+                @if (isMobile() && mobileMode() === 'all') {
+                  <mat-icon class="section-chevron">expand_more</mat-icon>
+                }
+              </span>
+            </div>
+
+            @if (!isSectionCollapsed('timing')) {
+              <div class="section-body">
+                <!-- Quick duration presets (huge UX win on mobile) -->
+                <div class="quick-chips-row" aria-label="انتخاب سریع بازه زمانی">
+                  <span class="quick-chips-label">بازه سریع:</span>
+                  <div class="quick-chips">
+                    @for (days of quickDurations; track days) {
+                      <button
+                        type="button"
+                        class="quick-chip"
+                        [class.active]="durationDays() === days"
+                        (click)="applyQuickDuration(days)"
+                      >
+                        {{ days }} روزه
+                      </button>
+                    }
+                  </div>
+                </div>
+
+                <div class="date-row">
+                  <!-- Start Date -->
+                  <div class="form-group">
+                    <label class="form-label" for="inp-start-at">
+                      تاریخ شروع
+                      <span class="required-dot"></span>
+                    </label>
+                    <div
+                      class="date-input-wrapper"
+                      [class.has-value]="form.get('startAt')?.value"
+                      [class.has-error]="hasError('startAt','required')"
+                      (click)="startPicker.open()"
+                    >
+                      <mat-icon class="date-icon">event</mat-icon>
+                      <input
+                        id="inp-start-at"
+                        [matDatepicker]="startPicker"
+                        formControlName="startAt"
+                        readonly
+                        placeholder="انتخاب تاریخ شروع"
+                        (blur)="bumpRevision()"
+                      >
+                      <button
+                        type="button"
+                        class="date-toggle-btn"
+                        aria-label="باز کردن تقویم شروع"
+                        (click)="$event.stopPropagation(); startPicker.open()"
+                      >
+                        <mat-icon>calendar_today</mat-icon>
+                      </button>
+                      <mat-datepicker #startPicker [touchUi]="isMobile()"></mat-datepicker>
+                    </div>
+                    @if (form.get('startAt')?.value) {
+                      <p class="field-hint date-hint">
+                        <mat-icon>schedule</mat-icon>
+                        {{ form.get('startAt')?.value | jalaliDate:'jYYYY/jMM/jDD' }}
+                      </p>
+                    }
+                    @if (hasError('startAt', 'required')) {
+                      <p class="field-error"><mat-icon>error</mat-icon> تاریخ شروع الزامی است</p>
+                    }
+                  </div>
+
+                  <!-- Separator Arrow (Desktop) -->
+                  <div class="date-separator" aria-hidden="true">
+                    <mat-icon>arrow_back</mat-icon>
+                  </div>
+
+                  <!-- End Date -->
+                  <div class="form-group">
+                    <label class="form-label" for="inp-end-at">
+                      تاریخ پایان
+                      <span class="required-dot"></span>
+                    </label>
+                    <div
+                      class="date-input-wrapper"
+                      [class.has-value]="form.get('endAt')?.value"
+                      [class.has-error]="hasError('endAt','required') || hasError('endAt','dateRange')"
+                      (click)="endPicker.open()"
+                    >
+                      <mat-icon class="date-icon">event_available</mat-icon>
+                      <input
+                        id="inp-end-at"
+                        [matDatepicker]="endPicker"
+                        formControlName="endAt"
+                        [min]="form.get('startAt')?.value"
+                        readonly
+                        placeholder="انتخاب تاریخ پایان"
+                        (blur)="bumpRevision()"
+                      >
+                      <button
+                        type="button"
+                        class="date-toggle-btn"
+                        aria-label="باز کردن تقویم پایان"
+                        (click)="$event.stopPropagation(); endPicker.open()"
+                      >
+                        <mat-icon>calendar_today</mat-icon>
+                      </button>
+                      <mat-datepicker #endPicker [touchUi]="isMobile()"></mat-datepicker>
+                    </div>
+                    @if (form.get('endAt')?.value) {
+                      <p class="field-hint date-hint">
+                        <mat-icon>schedule</mat-icon>
+                        {{ form.get('endAt')?.value | jalaliDate:'jYYYY/jMM/jDD' }}
+                      </p>
+                    }
+                    @if (hasError('endAt', 'required')) {
+                      <p class="field-error"><mat-icon>error</mat-icon> تاریخ پایان الزامی است</p>
+                    } @else if (hasError('endAt', 'dateRange')) {
+                      <p class="field-error"><mat-icon>error</mat-icon> تاریخ پایان باید بعد از شروع باشد</p>
+                    }
+                  </div>
+                </div>
+
+                @if (durationDays()) {
+                  <div class="duration-pill">
+                    <mat-icon>timelapse</mat-icon>
+                    <span>مدت زمان اجرای کمپین: <strong>{{ durationDays() }} روز</strong></span>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+
+          <!-- ─── 4. Rules & Discounts ─── -->
+          <section
+            class="form-section"
+            id="section-discount"
+            [class.mobile-hidden]="!isSectionVisible(3)"
+            [class.is-collapsed]="isSectionCollapsed('discount')"
+          >
+            <div
+              class="section-header"
+              [class.is-clickable]="isMobile() && mobileMode() === 'all'"
+              (click)="onSectionHeaderClick('discount')"
+            >
+              <div class="section-icon gradient-icon offer-icon">
+                <mat-icon>local_offer</mat-icon>
+              </div>
+              <div class="section-heading">
+                <h2 class="section-title">قوانین تخفیف</h2>
+                <p class="section-desc">نوع و مقدار تخفیف کمپین را تنظیم کنید</p>
+              </div>
+              <span class="section-mobile-meta">
+                @if (stepStatuses().discount.hasError) {
+                  <span class="section-status-dot error" aria-label="دارای خطا"></span>
+                } @else if (stepStatuses().discount.complete) {
+                  <mat-icon class="section-status-check">check_circle</mat-icon>
+                }
+                @if (isMobile() && mobileMode() === 'all') {
+                  <mat-icon class="section-chevron">expand_more</mat-icon>
+                }
+              </span>
+            </div>
+
+            @if (!isSectionCollapsed('discount')) {
+              <div class="section-body">
+                <!-- Discount Type Selector (stays crisp 2-col on mobile) -->
+                <div class="toggle-cards">
+                  <button
+                    type="button"
+                    class="toggle-card"
+                    [class.active]="form.get('discountType')?.value === 'percentage'"
+                    (click)="setDiscountType('percentage')"
+                  >
+                    <div class="toggle-card-icon"><mat-icon>percent</mat-icon></div>
+                    <div class="toggle-card-text">
+                      <strong>درصدی</strong>
+                      <small>بر اساس درصد</small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    class="toggle-card"
+                    [class.active]="form.get('discountType')?.value === 'fixed'"
+                    (click)="setDiscountType('fixed')"
+                  >
+                    <div class="toggle-card-icon"><mat-icon>payments</mat-icon></div>
+                    <div class="toggle-card-text">
+                      <strong>مبلغ ثابت</strong>
+                      <small>مبلغ به تومان</small>
+                    </div>
+                  </button>
+                </div>
+
+                @if (form.get('discountType')?.value === 'percentage') {
+                  <div class="quick-chips-row">
+                    <span class="quick-chips-label">پیشنهادی:</span>
+                    <div class="quick-chips">
+                      @for (pct of quickPercentages; track pct) {
+                        <button
+                          type="button"
+                          class="quick-chip"
+                          [class.active]="+form.get('discountValue')?.value === pct"
+                          (click)="applyQuickDiscount(pct)"
+                        >
+                          {{ pct }}٪
+                        </button>
+                      }
+                    </div>
+                  </div>
+                }
+
+                <!-- Discount Values -->
+                <div
+                  class="discount-inputs"
+                  [class.single-col]="form.get('discountType')?.value !== 'percentage'"
+                >
+                  <div class="form-group">
+                    <label class="form-label" for="inp-discount-value">
+                      مقدار تخفیف
+                      <span class="required-dot"></span>
+                    </label>
+                    <div
+                      class="input-wrapper"
+                      [class.focused]="discountFocused"
+                      [class.has-error]="hasError('discountValue','required') || hasError('discountValue','min') || hasError('discountValue','max')"
+                      [class.has-value]="form.get('discountValue')?.value !== null && form.get('discountValue')?.value !== ''"
+                    >
+                      <mat-icon class="input-icon">monetization_on</mat-icon>
+                      <input
+                        id="inp-discount-value"
+                        type="number"
+                        inputmode="numeric"
+                        formControlName="discountValue"
+                        [attr.min]="1"
+                        [attr.max]="form.get('discountType')?.value === 'percentage' ? 100 : null"
+                        [placeholder]="form.get('discountType')?.value === 'percentage' ? 'مثال: 25' : 'مثال: 500000'"
+                        (focus)="discountFocused = true"
+                        (blur)="discountFocused = false; bumpRevision()"
+                      >
+                      <span class="input-suffix">
+                        {{ form.get('discountType')?.value === 'percentage' ? '٪' : 'تومان' }}
+                      </span>
+                    </div>
+                    @if (hasError('discountValue', 'required')) {
+                      <p class="field-error"><mat-icon>error</mat-icon> مقدار تخفیف الزامی است</p>
+                    } @else if (hasError('discountValue', 'min')) {
+                      <p class="field-error"><mat-icon>error</mat-icon> مقدار تخفیف باید حداقل ۱ باشد</p>
+                    } @else if (hasError('discountValue', 'max')) {
+                      <p class="field-error"><mat-icon>error</mat-icon> حداکثر ۱۰۰ درصد مجاز است</p>
+                    } @else if (form.get('discountType')?.value === 'fixed' && form.get('discountValue')?.value > 0) {
+                      <p class="field-hint">
+                        <mat-icon>info</mat-icon>
+                        معادل {{ formatNumber(form.get('discountValue')?.value) }} تومان
+                      </p>
+                    }
+                  </div>
+
+                  @if (form.get('discountType')?.value === 'percentage') {
+                    <div class="form-group">
+                      <label class="form-label" for="inp-max-discount">
+                        سقف تخفیف
+                        <span class="optional-tag">اختیاری</span>
+                      </label>
+                      <div
+                        class="input-wrapper"
+                        [class.focused]="maxDiscountFocused"
+                        [class.has-value]="form.get('maxDiscount')?.value"
+                        [class.has-error]="hasError('maxDiscount','min')"
+                      >
+                        <mat-icon class="input-icon">vertical_align_top</mat-icon>
+                        <input
+                          id="inp-max-discount"
+                          type="number"
+                          inputmode="numeric"
+                          min="0"
+                          formControlName="maxDiscount"
+                          placeholder="مثال: 200000"
+                          (focus)="maxDiscountFocused = true"
+                          (blur)="maxDiscountFocused = false; bumpRevision()"
+                        >
+                        <span class="input-suffix">تومان</span>
+                      </div>
+                      @if (hasError('maxDiscount', 'min')) {
+                        <p class="field-error"><mat-icon>error</mat-icon> حداقل ۰ تومان</p>
+                      } @else if (form.get('maxDiscount')?.value > 0) {
+                        <p class="field-hint">
+                          <mat-icon>info</mat-icon>
+                          حداکثر {{ formatNumber(form.get('maxDiscount')?.value) }} تومان برای هر خرید
+                        </p>
+                      } @else {
+                        <p class="field-hint"><mat-icon>info</mat-icon> حداکثر مبلغ تخفیف برای هر خرید</p>
+                      }
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+
+          <!-- ─── 5. Scope ─── -->
+          <section
+            class="form-section"
+            id="section-scope"
+            [class.mobile-hidden]="!isSectionVisible(4)"
+            [class.is-collapsed]="isSectionCollapsed('scope')"
+          >
+            <div
+              class="section-header"
+              [class.is-clickable]="isMobile() && mobileMode() === 'all'"
+              (click)="onSectionHeaderClick('scope')"
+            >
+              <div class="section-icon gradient-icon scope-icon">
+                <mat-icon>tune</mat-icon>
+              </div>
+              <div class="section-heading">
+                <h2 class="section-title">محدوده اعمال</h2>
+                <p class="section-desc">مشخص کنید کمپین روی چه دوره‌هایی اعمال شود</p>
+              </div>
+              <span class="section-mobile-meta">
+                @if (stepStatuses().scope.hasError) {
+                  <span class="section-status-dot error" aria-label="دارای خطا"></span>
+                } @else if (stepStatuses().scope.complete) {
+                  <mat-icon class="section-status-check">check_circle</mat-icon>
+                }
+                @if (isMobile() && mobileMode() === 'all') {
+                  <mat-icon class="section-chevron">expand_more</mat-icon>
+                }
+              </span>
+            </div>
+
+            @if (!isSectionCollapsed('scope')) {
+              <div class="section-body">
+                <div class="toggle-cards">
+                  <button
+                    type="button"
+                    class="toggle-card"
+                    [class.active]="form.get('scope')?.value === 'all'"
+                    (click)="setScope('all')"
+                  >
+                    <div class="toggle-card-icon"><mat-icon>public</mat-icon></div>
+                    <div class="toggle-card-text">
+                      <strong>تمام دوره‌ها</strong>
+                      <small>همه دوره‌های سایت</small>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    class="toggle-card"
+                    [class.active]="form.get('scope')?.value === 'categories'"
+                    (click)="setScope('categories')"
+                  >
+                    <div class="toggle-card-icon"><mat-icon>category</mat-icon></div>
+                    <div class="toggle-card-text">
+                      <strong>دسته‌بندی خاص</strong>
+                      <small>فقط دسته‌های انتخابی</small>
+                    </div>
+                  </button>
+                </div>
+
+                @if (form.get('scope')?.value === 'categories') {
+                  <div class="categories-selector">
+                    <div class="label-row">
+                      <label class="form-label" for="inp-cat-search">
+                        انتخاب دسته‌بندی‌ها
+                        <span class="required-dot"></span>
+                      </label>
+                      @if (form.get('categories')?.value?.length) {
+                        <span class="label-counter">
+                          {{ form.get('categories')?.value?.length }} انتخاب شده
+                        </span>
+                      }
+                    </div>
+
+                    <!-- Selected Chips -->
+                    @if (form.get('categories')?.value?.length) {
+                      <div class="selected-chips">
+                        @for (cat of form.get('categories')?.value; track cat._id) {
+                          <span class="chip">
+                            <mat-icon class="chip-icon">folder</mat-icon>
+                            <span>{{ cat.name }}</span>
+                            <button
+                              type="button"
+                              class="chip-remove"
+                              [attr.aria-label]="'حذف ' + cat.name"
+                              (click)="removeCategory(cat)"
+                            >
+                              <mat-icon>close</mat-icon>
+                            </button>
+                          </span>
+                        }
+                      </div>
+                    }
+
+                    <!-- Search Input (fixed: wired to categorySearch signal) -->
+                    <div
+                      class="input-wrapper search-input"
+                      [class.focused]="catSearchFocused"
+                      [class.has-error]="hasError('categories','categoriesRequired')"
+                    >
+                      <mat-icon class="input-icon">search</mat-icon>
+                      <input
+                        id="inp-cat-search"
+                        type="text"
+                        placeholder="جستجوی دسته‌بندی..."
+                        #catInput
+                        [value]="categorySearch()"
+                        (input)="onCategorySearch($event)"
+                        [matAutocomplete]="auto"
+                        (focus)="catSearchFocused = true"
+                        (blur)="catSearchFocused = false; markCategoriesTouched()"
+                        autocomplete="off"
+                      >
+                      @if (categorySearch()) {
+                        <button
+                          type="button"
+                          class="input-clear-btn"
+                          aria-label="پاک کردن جستجو"
+                          (click)="clearCategorySearch(catInput)"
+                        >
+                          <mat-icon>close</mat-icon>
+                        </button>
+                      }
+                    </div>
+
+                    <mat-autocomplete
+                      #auto="matAutocomplete"
+                      [displayWith]="displayCategory"
+                      (optionSelected)="addCategory($event, catInput)"
+                      class="categories-autocomplete"
+                    >
+                      @for (cat of filteredCategories(); track cat._id) {
+                        <mat-option [value]="cat">
+                          <mat-icon>folder_open</mat-icon>
+                          {{ cat.name }}
+                        </mat-option>
+                      } @empty {
+                        <mat-option disabled>دسته‌بندی منطبقی یافت نشد</mat-option>
+                      }
+                    </mat-autocomplete>
+
+                    @if (hasError('categories', 'categoriesRequired')) {
+                      <p class="field-error"><mat-icon>error</mat-icon> حداقل یک دسته‌بندی انتخاب کنید</p>
+                    }
+                  </div>
+                }
+
+                <!-- Compact Final Review Card (Mobile Step 5 only) -->
+                @if (isMobile() && mobileMode() === 'steps') {
+                  <div class="mobile-review-card">
+                    <div class="mobile-review-head">
+                      <span>مرور سریع قبل از ذخیره</span>
+                      <button type="button" class="link-btn" (click)="openPreviewSheet()">
+                        پیش‌نمایش بنر
+                      </button>
+                    </div>
+                    <div class="mobile-review-grid">
+                      <button type="button" class="review-item" (click)="goToStep(0)">
+                        <span class="review-label">عنوان</span>
+                        <span class="review-val" [class.is-missing]="!livePreview().title?.trim()">
+                          {{ livePreview().title?.trim() || 'وارد نشده' }}
+                        </span>
+                      </button>
+                      <button type="button" class="review-item" (click)="goToStep(3)">
+                        <span class="review-label">تخفیف</span>
+                        <span class="review-val accent" [class.is-missing]="!livePreview().discountValue">
+                          {{ formattedDiscount() }}
+                        </span>
+                      </button>
+                      <button type="button" class="review-item" (click)="goToStep(2)">
+                        <span class="review-label">بازه اجرا</span>
+                        <span class="review-val" [class.is-missing]="!livePreview().startAt || !livePreview().endAt">
+                          @if (livePreview().startAt && livePreview().endAt) {
+                            {{ livePreview().startAt | jalaliDate:'jYYYY/jMM/jDD' }} تا {{ livePreview().endAt | jalaliDate:'jYYYY/jMM/jDD' }}
+                          } @else {
+                            انتخاب نشده
+                          }
+                        </span>
+                      </button>
+                      <button type="button" class="review-item" (click)="goToStep(1)">
+                        <span class="review-label">ظاهر</span>
+                        <span class="review-val">
+                          {{ livePreview().colors ? 'رنگ سفارشی' : getThemeLabelPreview() }}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </section>
+
+        </form>
+      </main>
+
+      <!-- ═══════════════ PREVIEW COLUMN (DESKTOP STICKY) ═══════════════ -->
+      <aside class="preview-column desktop-preview" aria-label="پیش‌نمایش زنده کمپین">
+        <div class="sticky-wrapper">
+          <div class="preview-card">
+            <div class="preview-header">
+              <div class="preview-header-main">
+                <div class="preview-header-icon">
+                  <mat-icon>visibility</mat-icon>
+                </div>
+                <div>
+                  <h3 class="preview-title">پیش‌نمایش زنده</h3>
+                  <p class="preview-desc">نمای واقعی بنر برای کاربران</p>
+                </div>
+              </div>
+
+              <div class="viewport-toggle" role="group" aria-label="حالت پیش‌نمایش بنر">
+                <button
+                  type="button"
+                  [class.active]="previewViewport() === 'desktop'"
+                  (click)="previewViewport.set('desktop')"
+                  matTooltip="نمای دسکتاپ"
+                  aria-label="نمای دسکتاپ"
+                >
+                  <mat-icon>desktop_windows</mat-icon>
+                </button>
+                <button
+                  type="button"
+                  [class.active]="previewViewport() === 'mobile'"
+                  (click)="previewViewport.set('mobile')"
+                  matTooltip="نمای موبایل"
+                  aria-label="نمای موبایل"
+                >
+                  <mat-icon>smartphone</mat-icon>
+                </button>
+              </div>
+            </div>
+
+            <ng-container *ngTemplateOutlet="liveBannerAndSummary"></ng-container>
+          </div>
+        </div>
+      </aside>
+
+    </div>
+
+    <!-- ═══════════════ MOBILE STICKY BOTTOM ACTION BAR ═══════════════ -->
+    <div class="mobile-action-bar" role="region" aria-label="عملیات فرم کمپین">
+      @if (mobileMode() === 'steps' && activeStep() > 0) {
+        <button
+          type="button"
+          class="btn-bar-secondary"
+          (click)="prevStep()"
+          aria-label="مرحله قبل"
+        >
+          <mat-icon>arrow_forward</mat-icon>
+          <span>قبلی</span>
+        </button>
+      }
+
+      <button
+        type="button"
+        class="btn-bar-preview"
+        [class.icon-only]="mobileMode() === 'steps' && activeStep() > 0"
+        (click)="openPreviewSheet()"
+        aria-label="پیش‌نمایش زنده و خلاصه"
+      >
+        <mat-icon>visibility</mat-icon>
+        @if (!(mobileMode() === 'steps' && activeStep() > 0)) {
+          <span>پیش‌نمایش</span>
+        }
+      </button>
+
+      @if (mobileMode() === 'steps' && !isLastStep()) {
+        <button
+          type="button"
+          class="btn-save btn-bar-primary"
+          (click)="nextStep()"
+        >
+          <span>ادامه: {{ steps[activeStep() + 1].shortLabel }}</span>
+          <mat-icon>arrow_back</mat-icon>
+        </button>
+      } @else {
+        <button
+          type="button"
+          class="btn-save btn-bar-primary"
+          [disabled]="isSubmitting()"
+          [class.is-incomplete]="!isFormValid()"
+          (click)="onSubmit()"
+        >
+          @if (isSubmitting()) {
+            <mat-spinner diameter="18" color="accent"></mat-spinner>
+            <span>ذخیره...</span>
+          } @else {
+            <mat-icon>{{ isEditMode() ? 'save' : 'rocket_launch' }}</mat-icon>
+            <span>{{ isEditMode() ? 'ذخیره تغییرات' : 'ایجاد و انتشار' }}</span>
+          }
+        </button>
+      }
+    </div>
+
+    <!-- ═══════════════ MOBILE PREVIEW BOTTOM SHEET ═══════════════ -->
+    @if (isPreviewSheetOpen()) {
+      <div class="sheet-backdrop" (click)="closePreviewSheet()" role="presentation"></div>
+      <section
+        class="preview-sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label="پیش‌نمایش زنده کمپین"
+      >
+        <div class="sheet-handle-wrap" (click)="closePreviewSheet()">
+          <span class="sheet-handle"></span>
+        </div>
+
+        <div class="sheet-header">
+          <div class="preview-header-main">
+            <div class="preview-header-icon">
+              <mat-icon>visibility</mat-icon>
+            </div>
+            <div>
+              <h3 class="preview-title">پیش‌نمایش زنده و خلاصه</h3>
+              <p class="preview-desc">نمای واقعی بنر برای کاربران سایت</p>
+            </div>
+          </div>
+
+          <div class="sheet-header-actions">
+            <div class="viewport-toggle" role="group" aria-label="حالت پیش‌نمایش">
+              <button
+                type="button"
+                [class.active]="previewViewport() === 'mobile'"
+                (click)="previewViewport.set('mobile')"
+                aria-label="نمای موبایل"
+              >
+                <mat-icon>smartphone</mat-icon>
+              </button>
+              <button
+                type="button"
+                [class.active]="previewViewport() === 'desktop'"
+                (click)="previewViewport.set('desktop')"
+                aria-label="نمای دسکتاپ"
+              >
+                <mat-icon>desktop_windows</mat-icon>
+              </button>
+            </div>
+            <button
+              type="button"
+              class="sheet-close-btn"
+              (click)="closePreviewSheet()"
+              aria-label="بستن پیش‌نمایش"
+            >
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+        </div>
+
+        <div class="sheet-body">
+          <ng-container *ngTemplateOutlet="liveBannerAndSummary"></ng-container>
+        </div>
+
+        <div class="sheet-footer">
+          <button type="button" class="btn-bar-secondary" (click)="closePreviewSheet()">
+            ادامه ویرایش
+          </button>
+          <button
+            type="button"
+            class="btn-save btn-bar-primary"
+            [disabled]="isSubmitting()"
+            [class.is-incomplete]="!isFormValid()"
+            (click)="closePreviewSheet(); onSubmit()"
+          >
+            <mat-icon>{{ isEditMode() ? 'save' : 'rocket_launch' }}</mat-icon>
+            <span>{{ isEditMode() ? 'ذخیره تغییرات' : 'ایجاد و انتشار' }}</span>
+          </button>
+        </div>
+      </section>
+    }
+
+  }
+
+  <!-- ═══════════════ SHARED PREVIEW TEMPLATE (Desktop + Sheet) ═══════════════ -->
+  <ng-template #liveBannerAndSummary>
+    <div class="live-banner-stage" [class.is-mobile-banner]="previewViewport() === 'mobile'">
+      <div
+        class="live-banner"
+        [class.variant-mobile]="previewViewport() === 'mobile'"
+        [attr.data-theme]="livePreview().theme || 'fire'"
+        [ngStyle]="livePreviewStyle()"
+      >
+        <div class="banner-bg-gradient"></div>
+        <div class="banner-inner">
+          <div class="banner-icon-wrapper">
+            <mat-icon>{{ getThemeIconPreview() }}</mat-icon>
+          </div>
+          <p class="banner-text">
+            {{ livePreview().bannerText?.trim() || 'متن بنر شما اینجا نمایش داده می‌شود...' }}
+          </p>
+          <div class="banner-timer">
+            <mat-icon>timer</mat-icon>
+            <span dir="ltr">03 : 14 : 59 : 59</span>
+          </div>
+          <button type="button" class="banner-close-btn" tabindex="-1" aria-hidden="true">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="preview-summary">
+      <h4 class="summary-heading">خلاصه تنظیمات</h4>
+
+      <div class="summary-row">
+        <span class="summary-label"><mat-icon>local_offer</mat-icon> مقدار تخفیف</span>
+        <span class="summary-value accent">{{ formattedDiscount() }}</span>
+      </div>
+
+      @if (livePreview().discountType === 'percentage' && livePreview().maxDiscount > 0) {
+        <div class="summary-row">
+          <span class="summary-label"><mat-icon>vertical_align_top</mat-icon> سقف تخفیف</span>
+          <span class="summary-value">{{ formatNumber(livePreview().maxDiscount) }} تومان</span>
+        </div>
+      }
+
+      <div class="summary-row">
+        <span class="summary-label"><mat-icon>tune</mat-icon> محدوده</span>
+        <span class="summary-value">
+          {{ livePreview().scope === 'all' ? 'همه دوره‌ها' : (livePreview().categories?.length || 0) + ' دسته‌بندی' }}
+        </span>
+      </div>
+
+      <div class="summary-row">
+        <span class="summary-label"><mat-icon>event</mat-icon> شروع</span>
+        <span class="summary-value">
+          {{ livePreview().startAt ? (livePreview().startAt | jalaliDate:'jYYYY/jMM/jDD') : '—' }}
+        </span>
+      </div>
+
+      <div class="summary-row">
+        <span class="summary-label"><mat-icon>event_available</mat-icon> پایان</span>
+        <span class="summary-value">
+          {{ livePreview().endAt ? (livePreview().endAt | jalaliDate:'jYYYY/jMM/jDD') : '—' }}
+        </span>
+      </div>
+
+      <div class="summary-row">
+        <span class="summary-label"><mat-icon>power_settings_new</mat-icon> وضعیت</span>
+        <span
+          class="summary-value status-pill"
+          [class.status-active]="livePreview().isActive"
+          [class.status-inactive]="!livePreview().isActive"
+        >
+          <mat-icon>{{ livePreview().isActive ? 'check_circle' : 'pause_circle' }}</mat-icon>
+          {{ livePreview().isActive ? 'آماده انتشار' : 'پیش‌نویس' }}
+        </span>
+      </div>
+    </div>
+  </ng-template>
+
+  <!-- Confirm Leave Modal -->
+  <app-confirm-modal
+    [isOpen]="showConfirmLeave()"
+    title="خروج بدون ذخیره؟"
+    message="تغییرات شما ذخیره نشده است. آیا مطمئنید؟"
+    confirmText="بله، خارج شو"
+    cancelText="بازگشت"
+    confirmColor="warn"
+    (confirmed)="confirmLeave()"
+    (cancelled)="cancelLeave()"
+  ></app-confirm-modal>
+
+</div>

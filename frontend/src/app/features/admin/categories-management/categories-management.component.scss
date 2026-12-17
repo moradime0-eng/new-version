@@ -1,0 +1,1699 @@
+// ================================================================
+// مدیریت دسته‌بندی‌ها — موبایل‌فرست و مبتنی بر Container Query
+// ----------------------------------------------------------------
+// چرا Container Query و نه Media Query؟
+// این کامپوننت داخل شل ادمین زندگی می‌کند. روی یک لپ‌تاپ ۱۲۸۰ پیکسلی
+// با سایدبار ۲۶۰ پیکسلی، عرض واقعی محتوا حدود ۱۰۰۰ پیکسل است، ولی
+// Media Query هنوز ۱۲۸۰ را می‌بیند. نتیجه‌اش همان چیزی بود که دیدید:
+// کارت‌ها فشرده، نوار ابزار بیرون‌زده و اسکرول افقی.
+//
+// حالا کامپوننت به عرض خودش واکنش نشان می‌دهد؛ چه در گوشی باشد،
+// چه داخل یک ستون باریک، چه در یک مودال.
+//
+// چهار علت اصلی خرابی نسخه‌ی قبلی، که اینجا برطرف شده‌اند:
+//   ۱. minmax(360px, 1fr) روی گوشی ۳۶۰ پیکسلی از صفحه بیرون می‌زد.
+//   ۲. nowrap روی عنوان و متا، به‌جای شکستن متن، کار را به بریدن می‌کشاند.
+//   ۳. آمار در ۴۸۰ پیکسل تک‌ستونه می‌شد و نصف صفحه را می‌گرفت.
+//   ۴. دکمه‌های ۳۲ پیکسلی برای انگشت خیلی کوچک بودند.
+// ================================================================
+
+@mixin icon-size($size) {
+  font-size: $size;
+  width: $size;
+  height: $size;
+  line-height: 1;
+  flex: none;
+}
+
+// ================================================================
+// Tokens
+// ================================================================
+:host {
+  --cat-primary: #6366f1;
+  --cat-primary-strong: #4f46e5;
+  --cat-primary-soft: #eef0ff;
+  --cat-success: #168653;
+  --cat-warning: #b96d06;
+  --cat-danger: #dc2626;
+  --cat-info: #2563eb;
+  --cat-accent: #db2777;
+  --cat-ink: #22223b;
+
+  --cat-bg: var(--bg-primary, #f7f7fa);
+  --cat-card: var(--bg-surface, #ffffff);
+  --cat-subtle: var(--bg-secondary, #f3f3f7);
+  --cat-text: var(--text-primary, #191926);
+  --cat-text-2: var(--text-secondary, #5d6274);
+  --cat-muted: var(--text-muted, #8a8fa1);
+  --cat-border: var(--border-color, #e5e5ee);
+  --cat-border-strong: var(--border-hover, #cfd1e0);
+
+  --cat-shadow: 0 1px 2px rgba(23, 23, 40, 0.04);
+  --cat-shadow-hover: 0 16px 34px -22px rgba(23, 23, 40, 0.35);
+  --cat-ease: 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  background: var(--cat-bg);
+  color: var(--cat-text);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: inherit;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+:where(button, select):focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--cat-primary) 38%, transparent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.categories-container {
+  // قلبِ ریسپانسیو جدید. کانتینر روی :host نیست تا مودال fixed
+  // بتواند بیرون از آن بماند و نسبت به خودِ viewport وسط‌چین شود.
+  container: categories / inline-size;
+  width: min(100%, 1400px);
+  min-width: 0;
+  margin-inline: auto;
+}
+
+.categories-content {
+  // پدینگ یک طبقه پایین‌تر است؛ چون Container Query نمی‌تواند
+  // خودِ کانتینر را هدف بگیرد و فقط فرزندانش را می‌بیند.
+  min-width: 0;
+  padding: clamp(14px, 2.6cqi, 28px);
+}
+
+// ================================================================
+// Header
+// ================================================================
+.page-header {
+  margin-bottom: 16px;
+}
+
+.header-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 18px;
+  margin-bottom: 18px;
+}
+
+.header-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 300px;
+  min-width: 0;
+}
+
+.header-icon {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  flex: none;
+  border-radius: 17px;
+  background: var(--cat-ink);
+  color: #c9cbff;
+
+  mat-icon {
+    @include icon-size(27px);
+  }
+}
+
+.header-text {
+  min-width: 0;
+
+  .eyebrow {
+    margin: 0 0 2px;
+    font-size: 11.5px;
+    font-weight: 800;
+    color: var(--cat-primary-strong);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: clamp(21px, 3.2cqi, 30px);
+    font-weight: 850;
+    line-height: 1.35;
+  }
+
+  .header-desc {
+    margin: 4px 0 0;
+    font-size: 13.5px;
+    line-height: 1.8;
+    color: var(--cat-text-2);
+  }
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--cat-border);
+  border-radius: 14px;
+  background: var(--cat-card);
+  color: var(--cat-text-2);
+  transition: border-color var(--cat-ease), color var(--cat-ease);
+
+  mat-icon {
+    @include icon-size(21px);
+  }
+
+  &.spinning mat-icon {
+    animation: spin 0.8s linear infinite;
+  }
+
+  &:disabled {
+    opacity: 0.55;
+  }
+}
+
+.btn-create {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 19px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--cat-primary-strong);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 8px 18px -10px rgba(79, 70, 229, 0.8);
+  transition: background var(--cat-ease), transform var(--cat-ease);
+
+  mat-icon {
+    @include icon-size(21px);
+  }
+
+  &:active {
+    transform: translateY(1px);
+  }
+}
+
+// ================================================================
+// Stats
+// هرگز تک‌ستونه نمی‌شود؛ حتی روی ۳۲۰ پیکسل دو ستون جا می‌شود.
+// ================================================================
+.stats-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.stat-pill {
+  --tone: var(--cat-primary-strong);
+
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--cat-border);
+  border-radius: 17px;
+  background: var(--cat-card);
+  box-shadow: var(--cat-shadow);
+
+  &.success { --tone: var(--cat-success); }
+  &.warning { --tone: var(--cat-warning); }
+  &.info    { --tone: var(--cat-info); }
+  &.accent  { --tone: var(--cat-accent); }
+
+  .pill-icon {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    flex: none;
+    border-radius: 13px;
+    // ته‌رنگ از خودِ کارت ساخته می‌شود تا در حالت تیره هم درست بماند.
+    background: color-mix(in srgb, var(--tone) 12%, var(--cat-card));
+    color: var(--tone);
+
+    mat-icon {
+      @include icon-size(22px);
+    }
+  }
+
+  .pill-info {
+    display: grid;
+    gap: 2px;
+    min-width: 0;
+  }
+
+  .pill-value {
+    font-size: 20px;
+    font-weight: 850;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pill-label {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--cat-text-2);
+    overflow-wrap: anywhere;
+  }
+}
+
+// ================================================================
+// Toolbar
+// جست‌وجو همیشه عرضش را دارد؛ کنترل‌ها شبکه‌ی خودشان را دارند و
+// هیچ‌کدامشان دیگری را از صفحه بیرون نمی‌اندازد.
+// ================================================================
+.toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--cat-border);
+  border-radius: 18px;
+  background: var(--cat-card);
+  box-shadow: var(--cat-shadow);
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  min-height: 48px;
+  padding-inline: 14px 7px;
+  border: 1.5px solid transparent;
+  border-radius: 13px;
+  background: var(--cat-subtle);
+  transition: border-color var(--cat-ease), background var(--cat-ease);
+
+  .search-icon {
+    @include icon-size(21px);
+    color: var(--cat-muted);
+  }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-size: 14px;
+
+    &::placeholder {
+      color: var(--cat-muted);
+    }
+
+    // دکمه‌ی پاک‌کردن خودمان را داریم؛ ضربدر بومی مرورگر اضافه است.
+    &::-webkit-search-cancel-button {
+      display: none;
+    }
+  }
+
+  .clear-btn {
+    display: grid;
+    place-items: center;
+    width: 38px;
+    height: 38px;
+    flex: none;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--cat-card);
+    color: var(--cat-text-2);
+
+    mat-icon {
+      @include icon-size(17px);
+    }
+  }
+
+  &:focus-within {
+    border-color: var(--cat-primary);
+    background: var(--cat-card);
+
+    .search-icon { color: var(--cat-primary-strong); }
+  }
+}
+
+.toolbar-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sort-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 48px;
+  padding-inline: 12px;
+  border: 1px solid var(--cat-border);
+  border-radius: 13px;
+  background: var(--cat-card);
+  color: var(--cat-text-2);
+
+  .sort-icon {
+    @include icon-size(19px);
+  }
+
+  .sort-select {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    padding-inline-end: 20px;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-size: 13px;
+    font-weight: 750;
+    color: var(--cat-text);
+    appearance: none;
+    cursor: pointer;
+  }
+
+  .select-chevron {
+    @include icon-size(18px);
+    position: absolute;
+    inset-inline-end: 9px;
+    pointer-events: none;
+    color: var(--cat-muted);
+  }
+}
+
+.btn-filter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 48px;
+  flex: none;
+  padding: 0 14px;
+  border: 1px solid var(--cat-border);
+  border-radius: 13px;
+  background: var(--cat-card);
+  color: var(--cat-text-2);
+  font-size: 13px;
+  font-weight: 750;
+  white-space: nowrap;
+  transition: border-color var(--cat-ease), background var(--cat-ease), color var(--cat-ease);
+
+  mat-icon {
+    @include icon-size(19px);
+  }
+
+  &.active {
+    border-color: color-mix(in srgb, var(--cat-primary) 45%, var(--cat-border));
+    background: var(--cat-primary-soft);
+    color: var(--cat-primary-strong);
+  }
+}
+
+.view-toggle {
+  display: flex;
+  gap: 2px;
+  flex: none;
+  padding: 4px;
+  border: 1px solid var(--cat-border);
+  border-radius: 13px;
+  background: var(--cat-subtle);
+
+  .view-btn {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--cat-text-2);
+    transition: background var(--cat-ease), color var(--cat-ease);
+
+    mat-icon {
+      @include icon-size(19px);
+    }
+
+    &.active {
+      background: var(--cat-card);
+      color: var(--cat-primary-strong);
+      box-shadow: 0 2px 7px rgba(23, 23, 40, 0.12);
+    }
+  }
+}
+
+.result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 15px 2px 11px;
+}
+
+.result-info {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: var(--cat-text-2);
+
+  mat-icon {
+    @include icon-size(17px);
+    color: var(--cat-primary-strong);
+  }
+
+  strong {
+    color: var(--cat-text);
+    font-weight: 800;
+  }
+}
+
+.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--cat-primary-strong);
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+
+  mat-icon {
+    @include icon-size(18px);
+  }
+
+  &:hover {
+    background: var(--cat-primary-soft);
+  }
+}
+
+// ================================================================
+// Categories
+// ================================================================
+.categories.view-grid,
+.loading-grid {
+  display: grid;
+  // min(100%, 320px) همان یک خطی است که جلوی اسکرول افقی را می‌گیرد:
+  // هر وقت جا از ۳۲۰ کمتر شد، ستون به اندازه‌ی خودِ جا کوچک می‌شود.
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 14px;
+}
+
+.categories.view-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.cat-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--cat-border);
+  border-radius: 20px;
+  background: var(--cat-card);
+  box-shadow: var(--cat-shadow);
+  animation: card-in 0.38s ease both;
+  transition: border-color var(--cat-ease), box-shadow var(--cat-ease), transform var(--cat-ease);
+
+  .card-accent {
+    position: absolute;
+    top: 0;
+    inset-inline-start: 20px;
+    width: 46px;
+    height: 4px;
+    border-radius: 0 0 999px 999px;
+    background: var(--cat-color, transparent);
+  }
+
+  // کل کارت را محو نمی‌کنیم؛ متن باید خوانا بماند.
+  &.inactive {
+    border-style: dashed;
+
+    .cat-icon {
+      filter: saturate(0.3);
+      opacity: 0.72;
+    }
+  }
+
+  &.no-color {
+    .card-accent { display: none; }
+
+    .cat-icon {
+      border: 1px solid var(--cat-border);
+      background: transparent;
+      color: var(--cat-primary-strong);
+    }
+
+    .sub-toggle {
+      background: var(--cat-subtle);
+      color: var(--cat-text-2);
+    }
+  }
+}
+
+.card-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 15px;
+  min-width: 0;
+  padding: 19px 18px 15px;
+}
+
+.cat-card-header {
+  display: grid;
+  // ستون وسط minmax(0, 1fr) است، پس عنوان طولانی به‌جای هل‌دادن
+  // سوییچ به بیرون، خودش می‌شکند.
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cat-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--cat-color, transparent);
+  color: #fff;
+
+  ::ng-deep img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+}
+
+.cat-info {
+  min-width: 0;
+  padding-top: 1px;
+
+  h3 {
+    display: -webkit-box;
+    margin: 0;
+    overflow: hidden;
+    font-size: 16px;
+    font-weight: 820;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+
+.cat-status-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.status-badge,
+.match-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: var(--cat-subtle);
+  color: var(--cat-text-2);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.status-badge {
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--cat-muted);
+  }
+
+  &.on {
+    background: color-mix(in srgb, var(--cat-success) 12%, var(--cat-card));
+    color: var(--cat-success);
+
+    .status-dot { background: var(--cat-success); }
+  }
+}
+
+.match-badge {
+  background: var(--cat-primary-soft);
+  color: var(--cat-primary-strong);
+}
+
+// --- سوییچ واقعی، با فضای لمس ۴۴ پیکسلی ---
+.switch {
+  position: relative;
+  width: 52px;
+  height: 44px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+
+  &::before {
+    content: '';
+    position: absolute;
+    top: 8px;
+    right: 0;
+    width: 52px;
+    height: 28px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--cat-muted) 45%, var(--cat-card));
+    transition: background var(--cat-ease);
+  }
+
+  .switch-thumb {
+    position: absolute;
+    top: 11px;
+    right: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 6px rgba(23, 23, 40, 0.25);
+    transition: transform var(--cat-ease);
+  }
+
+  &.on {
+    &::before { background: var(--cat-success); }
+    .switch-thumb { transform: translateX(-24px); }
+  }
+
+  &.pending {
+    opacity: 0.55;
+    .switch-thumb { animation: pulse 0.7s ease-in-out infinite; }
+  }
+
+  &.switch-sm {
+    width: 46px;
+    height: 40px;
+
+    &::before {
+      top: 8px;
+      width: 46px;
+      height: 24px;
+    }
+
+    .switch-thumb {
+      top: 11px;
+      width: 18px;
+      height: 18px;
+    }
+
+    &.on .switch-thumb { transform: translateX(-22px); }
+  }
+}
+
+// --- متا: دو باکس هم‌اندازه، نه یک خط nowrap ---
+.cat-meta {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.meta-box {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--cat-subtle);
+
+  .meta-icon {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    flex: none;
+    border-radius: 10px;
+    background: var(--cat-card);
+    color: var(--cat-text-2);
+
+    mat-icon {
+      @include icon-size(18px);
+    }
+  }
+
+  .meta-copy {
+    display: grid;
+    gap: 1px;
+    min-width: 0;
+
+    strong {
+      font-size: 15px;
+      font-weight: 850;
+      line-height: 1.2;
+      font-variant-numeric: tabular-nums;
+    }
+
+    small {
+      font-size: 11px;
+      line-height: 1.5;
+      color: var(--cat-text-2);
+      white-space: nowrap;
+    }
+  }
+}
+
+// ================================================================
+// Subcategories
+// ================================================================
+.sub-section {
+  min-width: 0;
+}
+
+.sub-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--cat-soft, var(--cat-subtle));
+  color: var(--cat-text);
+  font-size: 13px;
+  font-weight: 800;
+  text-align: start;
+
+  .toggle-text {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+
+    > mat-icon {
+      @include icon-size(19px);
+      color: var(--cat-text-2);
+    }
+  }
+
+  .count-badge {
+    display: grid;
+    place-items: center;
+    min-width: 25px;
+    height: 25px;
+    padding-inline: 7px;
+    border-radius: 999px;
+    background: var(--cat-card);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .toggle-icon {
+    @include icon-size(21px);
+    color: var(--cat-text-2);
+    transition: transform var(--cat-ease);
+
+    &.rotated { transform: rotate(180deg); }
+  }
+}
+
+.no-subs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  margin: 0;
+  padding: 6px 12px;
+  border: 1px dashed var(--cat-border-strong);
+  border-radius: 13px;
+  color: var(--cat-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+
+  mat-icon {
+    @include icon-size(18px);
+  }
+}
+
+.sub-list {
+  display: grid;
+  gap: 7px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+  animation: expand-down 0.24s ease both;
+}
+
+.sub-item {
+  // flex-wrap عمدی است: اگر نام طولانی بود و جا تنگ، دکمه‌ها به خط
+  // بعدی می‌روند و سرِ جایشان می‌مانند؛ نه اینکه متن را له کنند.
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--cat-border);
+  border-radius: 14px;
+  background: var(--cat-card);
+
+  &.matched {
+    border-color: color-mix(in srgb, var(--cat-primary) 55%, var(--cat-border));
+    background: var(--cat-primary-soft);
+  }
+
+  &.inactive .sub-main { opacity: 0.62; }
+}
+
+.sub-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1 1 168px;
+  min-width: 0;
+}
+
+.sub-icon {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 37px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 11px;
+  background: var(--sub-soft, var(--cat-subtle));
+  color: var(--sub-color, var(--cat-primary-strong));
+
+  &.no-color {
+    border: 1px solid var(--cat-border);
+    background: transparent;
+    color: var(--cat-primary-strong);
+  }
+
+  ::ng-deep img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+  }
+}
+
+.sub-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sub-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 780;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sub-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--cat-text-2);
+
+  mat-icon {
+    @include icon-size(14px);
+  }
+
+  .sub-inactive {
+    color: var(--cat-danger);
+    font-weight: 750;
+  }
+}
+
+.sub-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+}
+
+.btn-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--cat-muted);
+  transition: background var(--cat-ease), color var(--cat-ease);
+
+  mat-icon {
+    @include icon-size(19px);
+  }
+}
+
+// ================================================================
+// Card footer
+// افزودن زیردسته کش می‌آید و هرچه جا ماند را می‌گیرد؛ ویرایش و حذف
+// اندازه‌ی ثابت دارند. برای همین هیچ‌وقت روی هم نمی‌افتند.
+// ================================================================
+.cat-footer {
+  display: flex;
+  gap: 8px;
+  margin-top: auto;
+  padding: 0 18px 18px;
+
+  .btn-icon {
+    width: 46px;
+    height: 46px;
+    border: 1px solid var(--cat-border);
+    border-radius: 13px;
+    background: var(--cat-card);
+  }
+}
+
+.add-sub-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--cat-primary-soft);
+  color: var(--cat-primary-strong);
+  font-size: 13px;
+  font-weight: 820;
+  transition: background var(--cat-ease), color var(--cat-ease);
+
+  mat-icon {
+    @include icon-size(19px);
+  }
+
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+// ================================================================
+// Loading / empty / error
+// ================================================================
+.loading-wrap {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.skeleton-stat {
+  min-height: 72px;
+  border-radius: 17px;
+}
+
+.skeleton-card {
+  display: grid;
+  gap: 15px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--cat-border);
+  border-radius: 20px;
+  background: var(--cat-card);
+}
+
+.sk-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sk-icon {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 16px;
+}
+
+.sk-text {
+  display: grid;
+  flex: 1;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sk-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.sk-box {
+  min-height: 54px;
+  border-radius: 14px;
+}
+
+.sk-button {
+  min-height: 46px;
+  border-radius: 13px;
+}
+
+.sk-line {
+  height: 12px;
+  border-radius: 999px;
+}
+
+.w-60 { width: 60%; }
+.w-40 { width: 40%; }
+
+.shimmer {
+  background: var(--cat-subtle);
+  animation: pulse 1.35s ease-in-out infinite;
+}
+
+.empty-state {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: clamp(38px, 8cqi, 72px) 20px;
+  border: 1.5px dashed var(--cat-border-strong);
+  border-radius: 20px;
+  background: var(--cat-card);
+  text-align: center;
+
+  h2 {
+    margin: 8px 0 0;
+    font-size: 18px;
+    font-weight: 850;
+    line-height: 1.6;
+  }
+
+  p {
+    max-width: 420px;
+    margin: 0 0 14px;
+    font-size: 13.5px;
+    line-height: 1.95;
+    color: var(--cat-text-2);
+    overflow-wrap: anywhere;
+  }
+}
+
+.empty-illustration {
+  display: grid;
+  place-items: center;
+  width: 74px;
+  height: 74px;
+  border-radius: 24px;
+  background: var(--cat-primary-soft);
+  color: var(--cat-primary-strong);
+
+  mat-icon {
+    @include icon-size(36px);
+  }
+
+  &.is-error {
+    background: color-mix(in srgb, var(--cat-danger) 10%, var(--cat-card));
+    color: var(--cat-danger);
+  }
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 48px;
+  padding: 0 19px;
+  border: 1px solid var(--cat-border-strong);
+  border-radius: 13px;
+  background: var(--cat-card);
+  font-size: 13.5px;
+  font-weight: 800;
+
+  mat-icon {
+    @include icon-size(19px);
+  }
+}
+
+// ================================================================
+// Delete dialog
+// ================================================================
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(17, 17, 29, 0.56);
+  backdrop-filter: blur(3px);
+  animation: fade-in 0.2s ease both;
+}
+
+.confirm-dialog {
+  width: min(100%, 430px);
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  padding: 24px;
+  border-radius: 22px;
+  background: var(--cat-card);
+  color: var(--cat-text);
+  box-shadow: 0 30px 70px -25px rgba(10, 10, 25, 0.55);
+  animation: dialog-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+
+  h2 {
+    margin: 16px 0 7px;
+    font-size: 19px;
+    font-weight: 850;
+    line-height: 1.55;
+  }
+
+  > p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.95;
+    color: var(--cat-text-2);
+    overflow-wrap: anywhere;
+
+    strong { color: var(--cat-text); }
+  }
+}
+
+.sheet-handle {
+  display: none;
+}
+
+.confirm-icon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--cat-danger) 11%, var(--cat-card));
+  color: var(--cat-danger);
+
+  mat-icon {
+    @include icon-size(26px);
+  }
+}
+
+.confirm-warning {
+  display: flex;
+  gap: 9px;
+  margin-top: 15px;
+  padding: 12px;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--cat-warning) 11%, var(--cat-card));
+  color: color-mix(in srgb, var(--cat-warning) 78%, var(--cat-text));
+
+  mat-icon {
+    @include icon-size(20px);
+    margin-top: 2px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.9;
+  }
+}
+
+.confirm-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 21px;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-height: 50px;
+    padding: 0 14px;
+    border-radius: 13px;
+    font-size: 14px;
+    font-weight: 820;
+
+    mat-icon {
+      @include icon-size(19px);
+    }
+
+    &:disabled { opacity: 0.6; }
+  }
+
+  .btn-cancel {
+    border: 1px solid var(--cat-border-strong);
+    background: var(--cat-card);
+    color: var(--cat-text);
+  }
+
+  .btn-delete {
+    border: 0;
+    background: var(--cat-danger);
+    color: #fff;
+  }
+
+  .spinner {
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+// ================================================================
+// Animations
+// ================================================================
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes expand-down {
+  from { opacity: 0; transform: translateY(-6px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.98); }
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.45; }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+// حرکت‌کردن کارت فقط برای موس است؛ روی لمس، هاورِ چسبیده آزاردهنده می‌شود.
+@media (hover: hover) and (pointer: fine) {
+  .cat-card:hover {
+    border-color: var(--cat-border-strong);
+    box-shadow: var(--cat-shadow-hover);
+    transform: translateY(-2px);
+  }
+
+  .btn-create:hover { background: #4338ca; }
+  .icon-button:hover { border-color: var(--cat-border-strong); color: var(--cat-text); }
+  .btn-filter:hover { border-color: var(--cat-border-strong); }
+  .add-sub-btn:hover { background: #4f46e5; color: #fff; }
+  .btn-secondary:hover { background: var(--cat-primary-soft); color: var(--cat-primary-strong); }
+  .clear-btn:hover { background: var(--cat-danger); color: #fff; }
+
+  .btn-edit:hover {
+    background: color-mix(in srgb, var(--cat-info) 11%, var(--cat-card));
+    color: var(--cat-info);
+  }
+
+  .btn-danger:hover {
+    background: color-mix(in srgb, var(--cat-danger) 11%, var(--cat-card));
+    color: var(--cat-danger);
+  }
+}
+
+// ================================================================
+// List view on roomy containers
+// ================================================================
+@container categories (min-width: 780px) {
+  .view-list {
+    .card-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(250px, 330px);
+      align-items: center;
+      gap: 14px 22px;
+      padding: 18px 20px 13px;
+    }
+
+    .sub-section,
+    .no-subs {
+      grid-column: 1 / -1;
+    }
+
+    .sub-list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .cat-footer {
+      padding: 0 20px 18px;
+
+      .add-sub-btn {
+        flex: 0 1 196px;
+      }
+    }
+  }
+}
+
+@container categories (min-width: 1180px) {
+  .view-list .sub-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+// ================================================================
+// Smaller containers
+// ================================================================
+@container categories (max-width: 980px) {
+  // پنج آمار: سه‌تا بالا، دوتای پهن‌تر پایین. یتیم نمی‌ماند.
+  .stats-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+
+    > :nth-child(-n + 3) { grid-column: span 2; }
+    > :nth-child(n + 4)  { grid-column: span 3; }
+  }
+}
+
+@container categories (max-width: 840px) {
+  .toolbar {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .toolbar-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    width: 100%;
+  }
+}
+
+@container categories (max-width: 640px) {
+  .categories-content {
+    padding: 14px 12px 22px;
+  }
+
+  .header-main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 15px;
+  }
+
+  .header-icon {
+    width: 49px;
+    height: 49px;
+    border-radius: 15px;
+
+    mat-icon { @include icon-size(24px); }
+  }
+
+  .header-actions {
+    width: 100%;
+
+    .btn-create { flex: 1; }
+  }
+
+  .stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+
+    // اسپن‌های حالت قبلی باید صریحاً خنثی شوند.
+    > :nth-child(-n + 3),
+    > :nth-child(n + 4) { grid-column: auto; }
+
+    // آمار پنجم تمام ردیف را می‌گیرد تا تنها نماند.
+    > :nth-child(5) { grid-column: 1 / -1; }
+  }
+
+  .stat-pill {
+    padding: 12px;
+    border-radius: 15px;
+
+    .pill-icon {
+      width: 39px;
+      height: 39px;
+      border-radius: 12px;
+    }
+
+    .pill-value { font-size: 18px; }
+  }
+
+  .toolbar {
+    gap: 8px;
+    padding: 8px;
+    border-radius: 16px;
+  }
+
+  // زیر ۱۶ پیکسل، سافاری روی آیفون صفحه را خودکار زوم می‌کند.
+  .search-box input,
+  .sort-wrap .sort-select {
+    font-size: 16px;
+  }
+
+  .card-body {
+    gap: 13px;
+    padding: 17px 15px 13px;
+  }
+
+  .cat-footer {
+    padding: 0 15px 15px;
+  }
+
+  .result-bar {
+    margin-top: 12px;
+  }
+}
+
+@container categories (max-width: 460px) {
+  // اینجا دیگر برچسب «فقط فعال‌ها» جا نمی‌شود؛ آیکون و وضعیت فعال
+  // دکمه باقی می‌ماند و مرتب‌سازی فضای لازمش را پس می‌گیرد.
+  .btn-filter {
+    width: 48px;
+    padding: 0;
+
+    span { display: none; }
+  }
+
+  .cat-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+  }
+
+  .cat-info h3 {
+    font-size: 15.5px;
+  }
+
+  .view-list .card-body {
+    padding: 15px 14px 11px;
+  }
+}
+
+@container categories (max-width: 360px) {
+  .categories-content {
+    padding-inline: 10px;
+  }
+
+  .header-title-wrap {
+    gap: 11px;
+  }
+
+  .header-icon {
+    width: 45px;
+    height: 45px;
+  }
+
+  .header-text .header-desc {
+    font-size: 12.5px;
+  }
+
+  .stat-pill {
+    gap: 8px;
+    padding: 11px 10px;
+
+    .pill-icon {
+      width: 36px;
+      height: 36px;
+
+      mat-icon { @include icon-size(19px); }
+    }
+
+    .pill-label { font-size: 11.5px; }
+  }
+
+  .sort-wrap {
+    padding-inline: 10px;
+
+    .sort-icon { display: none; }
+  }
+
+  .view-toggle .view-btn {
+    width: 38px;
+  }
+
+  .meta-box {
+    gap: 7px;
+    padding: 9px;
+
+    .meta-icon {
+      width: 29px;
+      height: 29px;
+    }
+  }
+
+  .sub-item {
+    padding: 8px;
+  }
+
+  .add-sub-btn {
+    font-size: 12.5px;
+  }
+}
+
+// ================================================================
+// Delete dialog becomes a bottom sheet
+// این یکی عمداً Media Query است، چون مودال به viewport چسبیده،
+// نه به ستونی که کامپوننت داخلش قرار دارد.
+// ================================================================
+@media (max-width: 560px) {
+  .modal-backdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .confirm-dialog {
+    width: 100%;
+    max-height: calc(100dvh - 24px);
+    padding: 10px 18px calc(18px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+    animation: sheet-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+
+  .sheet-handle {
+    display: block;
+    width: 42px;
+    height: 5px;
+    margin: 2px auto 18px;
+    border-radius: 999px;
+    background: var(--cat-border-strong);
+  }
+
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
+  }
+}
+
+// ================================================================
+// Dark mode
+// فقط توکن‌ها عوض می‌شوند؛ هیچ سلکتوری دوباره نوشته نمی‌شود.
+// ================================================================
+:host-context(.dark-theme),
+:host-context(.dark-mode),
+:host-context([data-theme='dark']) {
+  --cat-primary-soft: rgba(99, 102, 241, 0.18);
+  --cat-primary-strong: #a5b4fc;
+  --cat-success: #3ecf8e;
+  --cat-warning: #f5b04c;
+  --cat-danger: #f87171;
+  --cat-info: #6ea8fe;
+  --cat-accent: #f472b6;
+  --cat-ink: #2a2d45;
+
+  --cat-bg: var(--bg-primary, #10111a);
+  --cat-card: var(--bg-surface, #1a1c29);
+  --cat-subtle: var(--bg-secondary, #232635);
+  --cat-text: var(--text-primary, #f3f4f8);
+  --cat-text-2: var(--text-secondary, #b0b5c5);
+  --cat-muted: var(--text-muted, #858ca0);
+  --cat-border: var(--border-color, #2b2f42);
+  --cat-border-strong: var(--border-hover, #3d425c);
+
+  --cat-shadow: none;
+  --cat-shadow-hover: 0 16px 34px -22px rgba(0, 0, 0, 0.8);
+
+  // دکمه‌ی اصلی در تیره هم باید زمینه‌ی پررنگ و متن سفید داشته باشد.
+  .btn-create {
+    background: #5b54e8;
+    color: #fff;
+  }
+
+  .confirm-actions .btn-delete {
+    background: #dc2626;
+    color: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

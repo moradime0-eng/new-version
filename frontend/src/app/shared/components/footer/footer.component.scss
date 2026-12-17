@@ -1,0 +1,1044 @@
+// ==========================================================================
+// Variables & Design Tokens
+// ==========================================================================
+$bg-main: #090d16;
+$bg-card: #111827;
+$bg-card-hover: #1f2937;
+$border-color: rgba(255, 255, 255, 0.08);
+
+$text-primary: #f8fafc;
+$text-secondary: #94a3b8;
+$text-muted: #64748b;
+
+$brand-primary: #4f46e5;
+$brand-gradient: linear-gradient(135deg, #6366f1 0%, #4f46e5 100%);
+$accent-color: #06b6d4;
+
+// Breakpoints
+$bp-xl: 1280px;
+$bp-lg: 1024px;
+$bp-md: 768px;
+$bp-sm: 640px;
+$bp-xs: 480px;
+
+// ==========================================================================
+// Structure
+// ==========================================================================
+:host {
+  display: block;
+}
+
+.site-footer {
+  background-color: $bg-main;
+  color: $text-secondary;
+  margin-top: 5rem;
+  position: relative;
+  font-family: inherit;
+  overflow: hidden;
+  border-top: 1px solid $border-color;
+}
+
+.footer-container {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+// ==========================================================================
+// Newsletter Strip
+// ==========================================================================
+.newsletter-wrapper {
+  padding: 2.5rem 0 1.5rem;
+}
+
+.newsletter-card {
+  background:
+    radial-gradient(circle at top right, rgba(79, 70, 229, 0.2), transparent 70%),
+    $bg-card;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 20px;
+  padding: 2rem 2.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2rem;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3);
+
+  .newsletter-text {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    min-width: 0;
+    flex: 1;
+
+    .newsletter-icon {
+      width: 52px;
+      height: 52px;
+      min-width: 52px;
+      border-radius: 14px;
+      background: rgba(79, 70, 229, 0.15);
+      border: 1px solid rgba(79, 70, 229, 0.3);
+      color: #818cf8;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+
+      mat-icon {
+        font-size: 26px;
+        width: 26px;
+        height: 26px;
+      }
+    }
+
+    .newsletter-content {
+      min-width: 0;
+      flex: 1;
+
+      h3 {
+        font-size: 1.2rem;
+        font-weight: 800;
+        color: $text-primary;
+        margin: 0 0 0.35rem;
+        line-height: 1.4;
+      }
+
+      p {
+        font-size: 0.88rem;
+        color: $text-secondary;
+        margin: 0;
+        line-height: 1.7;
+      }
+    }
+  }
+
+  .newsletter-form {
+    flex: 1;
+    max-width: 440px;
+    min-width: 0;
+
+    .input-group {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 13px;
+      padding: 0.35rem;
+      transition:
+        border-color 0.2s ease,
+        box-shadow 0.2s ease;
+      width: 100%;
+      box-sizing: border-box;
+
+      &:focus-within {
+        border-color: #6366f1;
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+      }
+
+      input {
+        flex: 1;
+        min-width: 0;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: $text-primary;
+        padding: 0.65rem 0.9rem;
+        // 🍎 16px (1rem) جلوی زوم خودکار iOS Safari هنگام فوکوس را می‌گیرد
+        font-size: 1rem;
+        font-family: inherit;
+        direction: ltr;
+        text-align: left;
+
+        // وقتی فیلد خالی است، placeholder فارسی راست‌چین نمایش داده شود
+        &:placeholder-shown {
+          direction: rtl;
+          text-align: right;
+        }
+
+        &::placeholder {
+          color: $text-muted;
+          font-size: 0.88rem;
+        }
+      }
+
+      button {
+        background: $brand-gradient;
+        color: #ffffff;
+        border: none;
+        border-radius: 10px;
+        min-height: 44px;
+        padding: 0.6rem 1.2rem;
+        font-family: inherit;
+        font-size: 0.88rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.35rem;
+        transition:
+          opacity 0.2s,
+          transform 0.15s;
+        white-space: nowrap;
+        flex-shrink: 0;
+        -webkit-tap-highlight-color: transparent;
+        touch-action: manipulation;
+
+        .btn-arrow {
+          font-size: 18px;
+          width: 18px;
+          height: 18px;
+          transition: transform 0.2s ease;
+        }
+
+        @media (hover: hover) and (pointer: fine) {
+          &:hover:not(:disabled) {
+            opacity: 0.93;
+            .btn-arrow {
+              transform: translateX(-3px);
+            }
+          }
+        }
+
+        &:active:not(:disabled) {
+          transform: scale(0.97);
+        }
+
+        &:disabled {
+          background: #10b981;
+          cursor: default;
+        }
+      }
+    }
+  }
+}
+
+// ==========================================================================
+// Main Footer Grid
+// ==========================================================================
+.footer-grid {
+  display: grid;
+  grid-template-columns: 1.5fr 0.9fr 1fr 1.6fr;
+  gap: 2.5rem;
+  padding: 3rem 0 2.5rem;
+}
+
+.footer-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+
+  .col-heading {
+    position: relative;
+    font-size: 1.02rem;
+    font-weight: 800;
+    color: $text-primary;
+    margin: 0 0 1.35rem;
+    padding-bottom: 0.65rem;
+
+    &::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      inset-inline-start: 0;
+      width: 28px;
+      height: 2.5px;
+      background: $brand-primary;
+      border-radius: 2px;
+    }
+  }
+}
+
+// Brand Column
+.brand-col {
+  .brand-header {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+
+    .brand-logo {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      background: $brand-gradient;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+
+      mat-icon {
+        font-size: 22px;
+        width: 22px;
+        height: 22px;
+      }
+    }
+
+    .brand-title {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: $text-primary;
+      letter-spacing: -0.3px;
+    }
+  }
+
+  .brand-desc {
+    font-size: 0.88rem;
+    line-height: 1.9;
+    color: $text-secondary;
+    margin: 0 0 1.4rem;
+  }
+}
+
+// Social Links
+.social-links {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+
+  a {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    background: $bg-card;
+    border: 1px solid $border-color;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: $text-secondary;
+    transition:
+      background 0.22s ease,
+      color 0.22s ease,
+      border-color 0.22s ease,
+      transform 0.22s ease,
+      box-shadow 0.22s ease;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: $brand-primary;
+        color: #ffffff;
+        border-color: $brand-primary;
+        transform: translateY(-3px);
+        box-shadow: 0 6px 16px rgba(79, 70, 229, 0.35);
+      }
+    }
+
+    &:active {
+      transform: scale(0.95);
+    }
+  }
+}
+
+// Footer Links
+.footer-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+
+  a {
+    color: $text-secondary;
+    text-decoration: none;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    padding: 0.15rem 0;
+    transition:
+      color 0.2s ease,
+      transform 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    width: fit-content;
+    max-width: 100%;
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        color: #ffffff;
+        transform: translateX(-4px);
+      }
+    }
+
+    &:active {
+      color: #ffffff;
+    }
+  }
+
+  .disabled-link {
+    color: $text-secondary;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    padding: 0.15rem 0;
+    opacity: 0.5;
+    cursor: default;
+  }
+}
+
+// Contact Info
+.contact-col {
+  .contact-info {
+    font-style: normal;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+    margin-bottom: 1rem;
+
+    .contact-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.65rem;
+      color: $text-secondary;
+      text-decoration: none;
+      font-size: 0.88rem;
+      line-height: 1.65;
+      transition: color 0.2s ease;
+      word-break: break-word;
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        color: #818cf8;
+        margin-top: 3px;
+        flex-shrink: 0;
+      }
+
+      span {
+        min-width: 0;
+        word-break: break-word;
+      }
+
+      &:hover:is(a) {
+        color: #ffffff;
+      }
+    }
+  }
+}
+
+// ==========================================================================
+// Map Styles
+// ==========================================================================
+.map-wrapper {
+  width: 100%;
+  height: 145px;
+  border-radius: 13px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  margin-bottom: 1.15rem;
+  position: relative;
+  background: #10172a;
+
+  .footer-map-canvas {
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+
+    // ✅ فیلتر تیره فقط روی تایل‌های نقشه اعمال می‌شود تا مارکر و پاپ‌آپ طبیعی و خوانا بمانند
+    ::ng-deep .leaflet-tile-pane {
+      filter: brightness(0.85) contrast(1.1) invert(100%) hue-rotate(200deg) saturate(0.35);
+    }
+  }
+
+  // دکمه‌ی شناور مسیریابی (مخصوصاً برای کاربران موبایل)
+  .map-open-link {
+    position: absolute;
+    bottom: 8px;
+    left: 8px;
+    z-index: 400;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.32rem 0.65rem;
+    border-radius: 8px;
+    background: rgba(15, 23, 42, 0.88);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #f8fafc;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-decoration: none;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    transition:
+      background 0.2s ease,
+      border-color 0.2s ease;
+
+    mat-icon {
+      font-size: 14px;
+      width: 14px;
+      height: 14px;
+      color: #818cf8;
+    }
+
+    &:hover {
+      background: $brand-primary;
+      border-color: $brand-primary;
+      mat-icon {
+        color: #ffffff;
+      }
+    }
+  }
+}
+
+// Trust Badges
+.trust-badges {
+  display: flex;
+  align-items: stretch;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+
+  .enamad-badge {
+    display: grid;
+    place-items: center;
+    align-self: flex-start;
+    min-inline-size: 4.75rem;
+    min-block-size: 4.75rem;
+    padding: 0.3rem;
+    border-radius: 10px;
+    background: #ffffff;
+    box-sizing: border-box;
+
+    img {
+      display: block;
+      max-inline-size: 4.15rem;
+      max-block-size: 4.15rem;
+      object-fit: contain;
+    }
+
+    &:focus-visible {
+      outline: 2px solid $accent-color;
+      outline-offset: 3px;
+    }
+
+    // حالت فال‌بک در صورت لود نشدن تصویر اینماد
+    &--unavailable {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      min-inline-size: 0;
+      min-block-size: 42px;
+      padding: 0.5rem 0.9rem;
+      border: 1px solid $border-color;
+      background: $bg-card;
+      color: $text-secondary;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-decoration: none;
+
+      mat-icon {
+        font-size: 18px;
+        width: 18px;
+        height: 18px;
+        color: #10b981;
+      }
+
+      &:hover {
+        color: $text-primary;
+        background: $bg-card-hover;
+      }
+    }
+  }
+
+  .badge-placeholder {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    min-block-size: 42px;
+    align-self: center;
+    padding: 0.5rem 0.9rem;
+    background: $bg-card;
+    border: 1px dashed rgba(255, 255, 255, 0.14);
+    border-radius: 10px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: $text-secondary;
+    cursor: default;
+    transition:
+      border-color 0.2s ease,
+      color 0.2s ease,
+      background 0.2s ease;
+    white-space: nowrap;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      color: $accent-color;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        border-color: $brand-primary;
+        color: #ffffff;
+        background: $bg-card-hover;
+      }
+    }
+  }
+}
+
+// ==========================================================================
+// Bottom Bar
+// ==========================================================================
+.footer-bottom {
+  border-top: 1px solid $border-color;
+  padding: 1.6rem 0 calc(1.6rem + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+
+  .bottom-legal {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 1.25rem;
+
+    p {
+      margin: 0;
+      font-size: 0.84rem;
+      color: $text-muted;
+    }
+
+    .legal-links {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      font-size: 0.8rem;
+      flex-wrap: wrap;
+
+      span {
+        color: $border-color;
+      }
+
+      .disabled-link {
+        color: $text-muted;
+        opacity: 0.55;
+        cursor: default;
+      }
+
+      a {
+        color: $text-muted;
+        text-decoration: none;
+        transition: color 0.2s;
+
+        &:hover {
+          color: $text-primary;
+        }
+      }
+    }
+  }
+
+  .btn-scroll-top {
+    background: $bg-card;
+    border: 1px solid $border-color;
+    border-radius: 11px;
+    min-height: 40px;
+    padding: 0.45rem 0.95rem;
+    color: $text-secondary;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    transition:
+      background 0.2s ease,
+      color 0.2s ease,
+      border-color 0.2s ease,
+      transform 0.15s ease;
+    white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+
+    mat-icon {
+      font-size: 18px;
+      width: 18px;
+      height: 18px;
+      transition: transform 0.2s ease;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      &:hover {
+        background: $bg-card-hover;
+        color: #ffffff;
+        border-color: rgba(255, 255, 255, 0.2);
+
+        mat-icon {
+          transform: translateY(-2px);
+        }
+      }
+    }
+
+    &:active {
+      transform: scale(0.96);
+    }
+  }
+}
+
+// ==========================================================================
+// RESPONSIVE — EXTRA LARGE (≤ 1280px)
+// ==========================================================================
+@media (max-width: $bp-xl) {
+  .footer-grid {
+    gap: 2rem;
+  }
+}
+
+// ==========================================================================
+// RESPONSIVE — LARGE / TABLET LANDSCAPE (≤ 1024px)
+// ==========================================================================
+@media (max-width: $bp-lg) {
+  .site-footer {
+    margin-top: 4rem;
+  }
+
+  .footer-container {
+    padding: 0 1.25rem;
+  }
+
+  .newsletter-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 1.65rem 1.85rem;
+    gap: 1.25rem;
+
+    .newsletter-text {
+      justify-content: flex-start;
+      text-align: right;
+    }
+
+    .newsletter-form {
+      max-width: 100%;
+      width: 100%;
+    }
+  }
+
+  // در تبلت: گرید ۲×۲ متوازن
+  .footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2.25rem 2rem;
+    padding: 2.5rem 0 2rem;
+  }
+}
+
+// ==========================================================================
+// RESPONSIVE — TABLET PORTRAIT (≤ 768px)
+// ==========================================================================
+@media (max-width: $bp-md) {
+  .site-footer {
+    margin-top: 3rem;
+  }
+
+  .newsletter-wrapper {
+    padding: 1.85rem 0 0.75rem;
+  }
+
+  .newsletter-card {
+    padding: 1.35rem 1.4rem;
+    border-radius: 16px;
+    gap: 1.1rem;
+
+    .newsletter-text {
+      gap: 0.9rem;
+
+      .newsletter-icon {
+        width: 46px;
+        height: 46px;
+        min-width: 46px;
+        border-radius: 12px;
+
+        mat-icon {
+          font-size: 23px;
+          width: 23px;
+          height: 23px;
+        }
+      }
+
+      .newsletter-content {
+        h3 {
+          font-size: 1.08rem;
+        }
+
+        p {
+          font-size: 0.82rem;
+        }
+      }
+    }
+  }
+
+  .footer-grid {
+    gap: 2rem 1.5rem;
+    padding: 2rem 0 1.75rem;
+  }
+
+  .brand-col .brand-desc {
+    font-size: 0.85rem;
+  }
+
+  .footer-col .col-heading {
+    font-size: 0.98rem;
+    margin-bottom: 1.05rem;
+  }
+}
+
+// ==========================================================================
+// RESPONSIVE — MOBILE (≤ 640px)
+// 🎯 چیدمان هوشمند موبایل:
+//    - ستون ۱ (برند) و ستون ۴ (ارتباط با ما + نقشه) تمام‌عرض می‌شوند (1 / -1)
+//    - دو ستون لینک («دسترسی سریع» و «دسته‌بندی‌ها») کنار هم ۲ستونه می‌مانند!
+// ==========================================================================
+@media (max-width: $bp-sm) {
+  .site-footer {
+    margin-top: 2.5rem;
+  }
+
+  .footer-container {
+    padding: 0 1rem;
+  }
+
+  .newsletter-wrapper {
+    padding: 1.35rem 0 0.25rem;
+  }
+
+  .newsletter-card {
+    padding: 1.15rem;
+    border-radius: 16px;
+    gap: 1rem;
+
+    .newsletter-text {
+      align-items: flex-start;
+      gap: 0.8rem;
+
+      .newsletter-icon {
+        width: 42px;
+        height: 42px;
+        min-width: 42px;
+        border-radius: 11px;
+
+        mat-icon {
+          font-size: 21px;
+          width: 21px;
+          height: 21px;
+        }
+      }
+
+      .newsletter-content {
+        h3 {
+          font-size: 1rem;
+          margin-bottom: 0.25rem;
+        }
+
+        p {
+          font-size: 0.78rem;
+          line-height: 1.65;
+        }
+      }
+    }
+
+    // فرم خبرنامه در موبایل تک‌ردیفه و جمع‌وجور می‌ماند
+    .newsletter-form .input-group {
+      padding: 0.3rem;
+      border-radius: 12px;
+
+      input {
+        padding: 0.55rem 0.7rem;
+      }
+
+      button {
+        min-height: 42px;
+        padding: 0.55rem 1rem;
+        border-radius: 9px;
+        font-size: 0.84rem;
+      }
+    }
+  }
+
+  // گرید ۲ستونه در موبایل: برند و تماس تمام‌عرض، لینک‌ها ۲ستونه کنار هم
+  .footer-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.85rem 1.15rem;
+    padding: 1.75rem 0 1.5rem;
+    text-align: right;
+  }
+
+  .brand-col,
+  .contact-col {
+    grid-column: 1 / -1;
+  }
+
+  .brand-col {
+    padding-bottom: 1.35rem;
+    border-bottom: 1px solid $border-color;
+
+    .brand-desc {
+      margin-bottom: 1.1rem;
+    }
+  }
+
+  .contact-col {
+    padding-top: 1.35rem;
+    border-top: 1px solid $border-color;
+
+    .map-wrapper {
+      height: 155px;
+    }
+
+    .trust-badges {
+      justify-content: flex-start;
+    }
+  }
+
+  // نوار پایین در موبایل
+  .footer-bottom {
+    flex-direction: column;
+    align-items: stretch;
+    text-align: center;
+    gap: 1rem;
+    padding: 1.35rem 0 calc(1.35rem + env(safe-area-inset-bottom, 0px));
+
+    .bottom-legal {
+      flex-direction: column;
+      gap: 0.45rem;
+      align-items: center;
+
+      p {
+        font-size: 0.78rem;
+      }
+
+      .legal-links {
+        justify-content: center;
+        font-size: 0.76rem;
+      }
+    }
+
+    .btn-scroll-top {
+      order: -1;
+      align-self: center;
+      min-height: 42px;
+      padding: 0.5rem 1.15rem;
+      border-radius: 99px;
+      font-size: 0.8rem;
+    }
+  }
+}
+
+// ==========================================================================
+// RESPONSIVE — SMALL MOBILE (≤ 480px)
+// ==========================================================================
+@media (max-width: $bp-xs) {
+  .footer-container {
+    padding: 0 0.9rem;
+  }
+
+  .newsletter-card {
+    padding: 1rem;
+    border-radius: 14px;
+  }
+
+  .footer-grid {
+    gap: 1.5rem 0.9rem;
+  }
+
+  .brand-col {
+    .brand-header {
+      .brand-logo {
+        width: 36px;
+        height: 36px;
+
+        mat-icon {
+          font-size: 20px;
+          width: 20px;
+          height: 20px;
+        }
+      }
+
+      .brand-title {
+        font-size: 1.1rem;
+      }
+    }
+
+    .brand-desc {
+      font-size: 0.82rem;
+      line-height: 1.8;
+    }
+  }
+
+  .footer-col .col-heading {
+    font-size: 0.92rem;
+    margin-bottom: 0.9rem;
+  }
+
+  .footer-links {
+    gap: 0.55rem;
+
+    a,
+    .disabled-link {
+      font-size: 0.83rem;
+    }
+  }
+
+  .contact-col {
+    .contact-info .contact-item {
+      font-size: 0.82rem;
+    }
+
+    .map-wrapper {
+      height: 145px;
+      border-radius: 11px;
+    }
+  }
+}
+
+// ==========================================================================
+// RESPONSIVE — VERY SMALL (≤ 380px)
+// در گوشی‌های خیلی باریک، دکمه خبرنامه زیر اینپوت قرار می‌گیرد تا فضا تنگ نشود
+// ==========================================================================
+@media (max-width: 380px) {
+  .newsletter-card {
+    .newsletter-form .input-group {
+      flex-direction: column;
+      align-items: stretch;
+      background: transparent;
+      border: none;
+      padding: 0;
+      gap: 0.5rem;
+
+      &:focus-within {
+        box-shadow: none;
+      }
+
+      input {
+        background: rgba(15, 23, 42, 0.9);
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 10px;
+        padding: 0.7rem 0.85rem;
+        width: 100%;
+        box-sizing: border-box;
+
+        &:focus {
+          border-color: #6366f1;
+          box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.22);
+        }
+      }
+
+      button {
+        width: 100%;
+        border-radius: 10px;
+      }
+    }
+  }
+
+  .footer-links a,
+  .footer-links .disabled-link {
+    font-size: 0.8rem;
+  }
+}
