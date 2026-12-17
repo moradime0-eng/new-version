@@ -94,13 +94,25 @@ export const sendAuthChallenge = asyncHandler(async (req: Request, res: Response
     throw ApiError.badRequest('شماره موبایل معتبر نیست.');
 
   const filter = channel === 'email' ? { email: identifier } : { phone: identifier };
-  const user = await User.findOne(filter).select(
-    'isActive isBanned isEmailVerified isPhoneVerified fullName githubId',
-  );
-  const purpose: AuthChallengePurpose = ticket ? 'github' : user ? 'login' : 'registration';
-  if (ticket?.userId && user && String(ticket.userId) !== String(user._id)) {
-    throw ApiError.badRequest('این راه ارتباطی با حساب گیت‌هاب متصل‌شده مطابقت ندارد.');
+  const user = ticket?.userId
+    ? await User.findById(ticket.userId).select(
+        'isActive isBanned isEmailVerified isPhoneVerified fullName githubId email phone',
+      )
+    : await User.findOne(filter).select(
+        'isActive isBanned isEmailVerified isPhoneVerified fullName githubId email phone',
+      );
+  if (ticket?.userId) {
+    const matchesVerifiedAccountContact = !!user && (
+      (channel === 'email' && user.isEmailVerified && !!user.email &&
+        !user.email.endsWith('@mobile.homayoon.invalid') && normalizedEmail(user.email) === identifier) ||
+      (channel === 'phone' && user.isPhoneVerified && !!user.phone &&
+        canonicalPhone(user.phone) === identifier)
+    );
+    if (!matchesVerifiedAccountContact) {
+      throw ApiError.forbidden('ورود با حساب متصل‌شده فقط از طریق ایمیل یا موبایل تأییدشدهٔ همین حساب امکان‌پذیر است.');
+    }
   }
+  const purpose: AuthChallengePurpose = ticket ? 'github' : user ? 'login' : 'registration';
   const cooldown = await AuthChallenge.findOne({
     identifier,
     createdAt: { $gt: new Date(Date.now() - 60_000) },
@@ -117,7 +129,7 @@ export const sendAuthChallenge = asyncHandler(async (req: Request, res: Response
   // Invalidate existing active challenges first. The unique activeKey index prevents
   // two concurrent sends for the same purpose/identifier from both remaining usable.
   await AuthChallenge.updateMany(
-    { identifier, consumedAt: { $exists: false } },
+    { identifier, purpose, consumedAt: { $exists: false } },
     {
       $set: { expiresAt: new Date(0), continuationExpiresAt: new Date(0) },
       $unset: { continuationHash: 1, codeHash: 1, activeKey: 1 },
@@ -185,6 +197,113 @@ export const sendAuthChallenge = asyncHandler(async (req: Request, res: Response
   );
 });
 
+
+const recoveryResponse = (res: Response, challengeId: string, channel: AuthChallengeChannel, identifier: string) => {
+  const maskedIdentifier = channel === 'email'
+    ? `${identifier.slice(0, 1)}***@${identifier.split('@')[1]}`
+    : `••••••${identifier.slice(-4)}`;
+  res.setHeader('Cache-Control', 'no-store');
+  return ApiResponse.success(res, {
+    challengeId,
+    channel,
+    maskedIdentifier,
+    expiresInSeconds: 300,
+    resendAfterSeconds: 60,
+  }, 'اگر حسابی با این شناسه وجود داشته باشد، کد بازیابی ارسال می‌شود.');
+};
+
+export const sendRecoveryChallenge = asyncHandler(async (req: Request, res: Response) => {
+  const channel = req.body.channel as AuthChallengeChannel;
+  if (channel !== 'email' && channel !== 'phone') throw ApiError.badRequest('روش بازیابی معتبر نیست.');
+  if (typeof req.body.identifier !== 'string') throw ApiError.badRequest('شناسهٔ بازیابی معتبر نیست.');
+  const identifier = channel === 'email'
+    ? normalizedEmail(req.body.identifier)
+    : canonicalPhone(req.body.identifier);
+  if (channel === 'email' && (identifier.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier))) {
+    throw ApiError.badRequest('ایمیل معتبر نیست.');
+  }
+  if (channel === 'phone' && !validIranianPhone(identifier)) throw ApiError.badRequest('شماره موبایل معتبر نیست.');
+
+  // Email recovery proves control of the exact stored mailbox by delivering the code
+  // there; phone recovery is limited to an already-verified number (never an alternate
+  // unverified phone that could be attached to the account).
+  const filter = channel === 'email'
+    ? { email: identifier }
+    : { phone: identifier, isPhoneVerified: true };
+  const candidate = await User.findOne(filter).select('fullName isActive isBanned');
+  const user = candidate?.isActive && !candidate.isBanned ? candidate : null;
+  const cooldown = await AuthChallenge.findOne({
+    identifier,
+    purpose: 'recovery',
+    createdAt: { $gt: new Date(Date.now() - 60_000) },
+  }).sort({ createdAt: -1 });
+  if (cooldown) throw ApiError.tooManyRequests('برای ارسال دوبارهٔ کد، ۶۰ ثانیه صبر کنید.');
+  const hourlyMax = Math.max(1, Math.min(20, Number(process.env.AUTH_OTP_MAX_PER_HOUR) || 5));
+  const sentThisHour = await AuthChallenge.countDocuments({
+    identifier,
+    purpose: 'recovery',
+    createdAt: { $gt: new Date(Date.now() - 60 * 60_000) },
+  });
+  if (sentThisHour >= hourlyMax) throw ApiError.tooManyRequests('تعداد درخواست‌های بازیابی بیش از حد مجاز است.');
+
+  await AuthChallenge.updateMany(
+    { identifier, purpose: 'recovery', consumedAt: { $exists: false } },
+    {
+      $set: { expiresAt: new Date(0), continuationExpiresAt: new Date(0) },
+      $unset: { continuationHash: 1, codeHash: 1, activeKey: 1 },
+    },
+  );
+  const challengeId = crypto.randomUUID();
+  const code = newOtp();
+  let challenge;
+  try {
+    challenge = await AuthChallenge.create({
+      _id: challengeId,
+      identifier,
+      channel,
+      purpose: 'recovery',
+      codeHash: codeDigest(challengeId, code).toString('hex'),
+      expiresAt: new Date(Date.now() + 5 * 60_000),
+      lastSentAt: new Date(),
+      attempts: 0,
+      ...(user ? { userId: user._id } : {}),
+      activeKey: `recovery:${identifier}`,
+    });
+  } catch (error: any) {
+    if (error?.code === 11000) throw ApiError.tooManyRequests('درخواست بازیابی در حال پردازش است؛ کمی بعد دوباره تلاش کنید.');
+    throw error;
+  }
+
+  // Preserve the same status, shape, and message for unknown, disabled, and active accounts.
+  // Unknown accounts receive a challenge record but no deliverable code.
+  if (user) {
+    try {
+      if (channel === 'email') {
+        await EmailService.sendEmail({
+          to: identifier,
+          subject: 'کد بازیابی رمز عبور همایون',
+          html: otpEmailTemplate(user.fullName || 'کاربر همایون', code, 'reset'),
+        });
+      } else {
+        await GhasedakSmsService.sendOtp(identifier, code);
+      }
+    } catch {
+      await AuthChallenge.updateOne(
+        { _id: challengeId },
+        { $set: { expiresAt: new Date(0) }, $unset: { codeHash: 1, activeKey: 1 } },
+      );
+      // Do not distinguish provider failures from unknown accounts in the public response.
+    }
+  } else {
+    await AuthChallenge.updateOne(
+      { _id: challengeId },
+      { $set: { expiresAt: new Date(0) }, $unset: { codeHash: 1, activeKey: 1 } },
+    );
+  }
+
+  return recoveryResponse(res, challenge._id, channel, identifier);
+});
+
 export const verifyAuthChallenge = asyncHandler(async (req: Request, res: Response) => {
   const { challengeId } = req.body;
   const code = typeof req.body.code === 'string' ? asciiDigits(req.body.code) : '';
@@ -244,7 +363,7 @@ export const verifyAuthChallenge = asyncHandler(async (req: Request, res: Respon
   );
   if (!claimed) throw ApiError.badRequest('کد تأیید نامعتبر یا قبلاً استفاده شده است.');
 
-  if (claimed.userId) {
+  if (claimed.userId && claimed.purpose !== 'recovery') {
     const update =
       claimed.channel === 'email' ? { isEmailVerified: true } : { isPhoneVerified: true };
     await User.updateOne({ _id: claimed.userId }, { $set: update });
@@ -258,6 +377,7 @@ export const verifyAuthChallenge = asyncHandler(async (req: Request, res: Respon
       needsProfile:
         claimed.purpose === 'registration' || (claimed.purpose === 'github' && !claimed.userId),
       needsPassword: claimed.purpose !== 'github' || !claimed.oauthLinked,
+      isRecovery: claimed.purpose === 'recovery',
       channel: claimed.channel,
     },
     'کد تأیید شد.',
@@ -291,8 +411,52 @@ const validateContinuation = async (token: unknown) => {
   return challenge;
 };
 
+
+export const completeRecovery = asyncHandler(async (req: Request, res: Response) => {
+  const challenge = await validateContinuation(req.body.continuationToken);
+  if (challenge.purpose !== 'recovery' || !challenge.userId) {
+    throw ApiError.badRequest('کد بازیابی معتبر یا قابل‌استفاده نیست.');
+  }
+  const { newPassword, confirmPassword } = req.body;
+  if (typeof newPassword !== 'string' || newPassword !== confirmPassword ||
+      !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(newPassword)) {
+    throw ApiError.badRequest('رمز عبور باید با تکرار آن یکسان و حداقل ۸ نویسه با حروف بزرگ، کوچک و عدد باشد.');
+  }
+
+  const user = await User.findById(challenge.userId).select('isActive isBanned');
+  if (!user || !user.isActive || user.isBanned) throw ApiError.badRequest('کد بازیابی معتبر یا قابل‌استفاده نیست.');
+  const hashedPassword = await bcrypt.hash(newPassword, 12);
+  const consumed = await AuthChallenge.findOneAndUpdate(
+    {
+      _id: challenge._id,
+      purpose: 'recovery',
+      continuationHash: identifierHash(req.body.continuationToken),
+      verifiedAt: { $exists: true },
+      consumedAt: { $exists: false },
+      continuationExpiresAt: { $gt: new Date() },
+    },
+    { $set: { consumedAt: new Date() }, $unset: { activeKey: 1, continuationHash: 1 } },
+    { new: true },
+  );
+  if (!consumed) throw ApiError.badRequest('کد بازیابی منقضی یا قبلاً استفاده شده است.');
+
+  const updated = await User.findOneAndUpdate(
+    { _id: user._id, isActive: true, isBanned: { $ne: true } },
+    { $set: { password: hashedPassword, refreshTokens: [] } },
+    { new: true },
+  );
+  if (!updated) throw ApiError.badRequest('کد بازیابی معتبر یا قابل‌استفاده نیست.');
+
+  res.clearCookie('accessToken', { path: '/' });
+  res.clearCookie('refreshToken', { path: '/' });
+  return ApiResponse.success(res, null, 'رمز عبور با موفقیت تغییر کرد. لطفاً دوباره وارد شوید.');
+});
+
 export const completeAuth = asyncHandler(async (req: Request, res: Response) => {
   const challenge = await validateContinuation(req.body.continuationToken);
+  if (!['login', 'registration', 'github'].includes(challenge.purpose)) {
+    throw ApiError.badRequest('این کد برای تکمیل ورود یا ثبت‌نام قابل‌استفاده نیست.');
+  }
   const { password, fullName, role } = req.body;
   const oauthTicket = challenge.oauthTicketId
     ? await OAuthTicket.findById(challenge.oauthTicketId)

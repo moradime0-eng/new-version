@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import User from '../models/User';
 import Membership from '../models/Membership';
 import Cart from '../models/Cart';
@@ -18,20 +17,17 @@ export const seedAdmin = async () => {
     const adminPassword = process.env.ADMIN_PASSWORD;
     const adminName = process.env.ADMIN_FULLNAME || 'Super Admin';
 
-    if (!adminPassword) {
-      console.warn(
-        '⚠️  ADMIN_PASSWORD env var not set. Using generated password. Set ADMIN_PASSWORD for production.',
-      );
-    }
-
-    const password = adminPassword || crypto.randomBytes(12).toString('hex');
-
     const existingAdmin = await User.findOne({ email: adminEmail });
 
     if (existingAdmin) {
       console.log('✅ Admin user already exists:', adminEmail);
       return existingAdmin;
     }
+
+    if (!adminPassword || !adminPassword.trim()) {
+      throw new Error('ADMIN_PASSWORD must be supplied through the deployment secret store before creating the initial administrator.');
+    }
+    const password = adminPassword;
 
     // Get the first active tenant for membership
     const Tenant = (await import('../models/Tenant')).default;
@@ -59,9 +55,6 @@ export const seedAdmin = async () => {
     }
 
     console.log(`✅ Admin user created: ${adminEmail}`);
-    if (!adminPassword) {
-      console.log(`⚠️  Generated password: ${password} — SAVE THIS!`);
-    }
     return admin;
   } catch (error) {
     console.error('❌ Admin seed error:', error);

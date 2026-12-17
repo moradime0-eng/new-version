@@ -111,6 +111,9 @@ export const authInterceptor: HttpInterceptorFn = (
     '/auth/challenges/verify',
     '/auth/registration/complete',
     '/auth/login/complete',
+    '/auth/recovery/challenges/send',
+    '/auth/recovery/challenges/verify',
+    '/auth/recovery/complete',
   ];
 
   if (publicPaths.some((path) => req.url.includes(path))) {

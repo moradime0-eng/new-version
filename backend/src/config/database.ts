@@ -1,4 +1,7 @@
 import mongoose from 'mongoose';
+import AuthChallenge from '../models/AuthChallenge';
+import OAuthTicket from '../models/OAuthTicket';
+import User from '../models/User';
 
 class Database {
   private static instance: Database;
@@ -33,8 +36,17 @@ class Database {
         socketTimeoutMS: 45000,
       });
 
+      // Create (never drop or rebuild) the indexes required for auth uniqueness,
+      // expiry, and account identifiers before accepting traffic. A duplicate-data
+      // conflict fails startup rather than silently weakening these guarantees.
+      await Promise.all([
+        AuthChallenge.createIndexes(),
+        OAuthTicket.createIndexes(),
+        User.createIndexes(),
+      ]);
+
       this.isConnected = true;
-      console.log(`✅ MongoDB Connected: ${conn.connection.host}`);
+      console.log(`✅ MongoDB Connected: ${conn.connection.host}; required indexes verified`);
 
       mongoose.connection.on('error', (err) => {
         console.error('❌ MongoDB connection error:', err);

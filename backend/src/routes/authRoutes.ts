@@ -22,16 +22,27 @@ import { ApiResponse } from '../utils/ApiResponse';
 import User from '../models/User';
 import crypto from 'crypto';
 import OAuthTicket from '../models/OAuthTicket';
-import { sendAuthChallenge, verifyAuthChallenge, completeAuth } from '../controllers/authChallengeController';
+import {
+  sendAuthChallenge,
+  verifyAuthChallenge,
+  completeAuth,
+  sendRecoveryChallenge,
+  completeRecovery,
+} from '../controllers/authChallengeController';
 import { authChallengeLimiter } from '../middlewares/rateLimiter';
+import { requireTrustedOrigin } from '../middlewares/requireTrustedOrigin';
 
 const router = Router();
 
-// OTP-first unified authentication flow. Recovery OTP remains isolated on the legacy endpoints.
+// OTP-first unified authentication flow. Recovery challenges use their own purpose and
+// completion endpoint so they can never be replayed as a login or registration challenge.
 router.post('/challenges/send', authChallengeLimiter, sendAuthChallenge);
 router.post('/challenges/verify', authChallengeLimiter, verifyAuthChallenge);
-router.post('/registration/complete', authChallengeLimiter, completeAuth);
-router.post('/login/complete', authChallengeLimiter, completeAuth);
+router.post('/registration/complete', requireTrustedOrigin, authChallengeLimiter, completeAuth);
+router.post('/login/complete', requireTrustedOrigin, authChallengeLimiter, completeAuth);
+router.post('/recovery/challenges/send', requireTrustedOrigin, authChallengeLimiter, sendRecoveryChallenge);
+router.post('/recovery/challenges/verify', requireTrustedOrigin, authChallengeLimiter, verifyAuthChallenge);
+router.post('/recovery/complete', requireTrustedOrigin, authChallengeLimiter, completeRecovery);
 
 // ==================== First User Check (public) ====================
 // Used by frontend register page to detect if first user should be admin
@@ -50,18 +61,18 @@ router.post('/register', registerLimiter, (_req, res) =>
 router.post('/login', authLimiter, (_req, res) =>
   ApiResponse.error(res, 'برای ورود از فرایند تأیید یک‌بارمصرف استفاده کنید.', 410),
 );
-router.post('/logout', logout);
-router.post('/refresh-token', validate(refreshTokenValidator), refreshToken);
+router.post('/logout', requireTrustedOrigin, logout);
+router.post('/refresh-token', requireTrustedOrigin, validate(refreshTokenValidator), refreshToken);
 
 // ==================== Forgot / Reset Password (OTP-based) ====================
-router.post('/forgot-password', authLimiter, validate(forgotPasswordValidator), forgotPassword);
-router.post('/reset-password', resetLimiter, validate(resetPasswordValidator), resetPassword);
+router.post('/forgot-password', authLimiter, authChallengeLimiter, validate(forgotPasswordValidator), forgotPassword);
+router.post('/reset-password', resetLimiter, authChallengeLimiter, validate(resetPasswordValidator), resetPassword);
 
 // ==================== Change Password (logged-in) ====================
-router.post('/change-password', authenticate, validate(changePasswordValidator), changePassword);
+router.post('/change-password', requireTrustedOrigin, authenticate, validate(changePasswordValidator), changePassword);
 
 // ==================== Complete Registration (OAuth role selection) ====================
-router.post('/complete-registration', authenticate, completeRegistration);
+router.post('/complete-registration', requireTrustedOrigin, authenticate, completeRegistration);
 
 // OAuth state is stored in a short-lived HttpOnly cookie and independently compared
 // with the callback parameter before Passport processes the identity.

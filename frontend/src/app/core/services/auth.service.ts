@@ -339,6 +339,22 @@ export class AuthService {
     );
   }
 
+  sendRecoveryCode(channel: 'email' | 'phone', identifier: string): Observable<ApiResponse<{ challengeId: string; channel: 'email' | 'phone'; maskedIdentifier: string; expiresInSeconds: number; resendAfterSeconds: number }>> {
+    return this.http.post<ApiResponse<{ challengeId: string; channel: 'email' | 'phone'; maskedIdentifier: string; expiresInSeconds: number; resendAfterSeconds: number }>>(
+      `${this.apiUrl}/recovery/challenges/send`, { channel, identifier },
+    );
+  }
+
+  verifyRecoveryCode(challengeId: string, code: string): Observable<ApiResponse<{ continuationToken: string; isRecovery: boolean }>> {
+    return this.http.post<ApiResponse<{ continuationToken: string; isRecovery: boolean }>>(
+      `${this.apiUrl}/recovery/challenges/verify`, { challengeId, code },
+    );
+  }
+
+  completePasswordRecovery(payload: { continuationToken: string; newPassword: string; confirmPassword: string }): Observable<ApiResponse<null>> {
+    return this.http.post<ApiResponse<null>>(`${this.apiUrl}/recovery/complete`, payload);
+  }
+
   forgotPassword(email: string): Observable<ApiResponse<{ email: string }>> {
     return this.http.post<ApiResponse<{ email: string }>>(`${this.apiUrl}/forgot-password`, {
       email,

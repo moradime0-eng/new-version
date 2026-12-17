@@ -7,29 +7,42 @@ export class SmsConfigurationError extends Error {
   }
 }
 
+export function validateGhasedakConfiguration(requireAll = false): void {
+  const apiKey = process.env.GHASEDAK_API_KEY?.trim();
+  const template = process.env.GHASEDAK_OTP_TEMPLATE?.trim();
+  const paramName = process.env.GHASEDAK_OTP_PARAM_NAME?.trim();
+  // A sample/local config may specify the conventional parameter name without
+  // enabling SMS; treat that as unconfigured until either credential/template exists.
+  if (!apiKey && !template && !requireAll) return;
+  if (!apiKey || !template || !paramName) {
+    throw new SmsConfigurationError('Ghasedak OTP requires API key, template, and parameter settings together.');
+  }
+  if (!/^param(?:[1-9]|10)$/.test(paramName!)) {
+    throw new SmsConfigurationError('GHASEDAK_OTP_PARAM_NAME must be param1 through param10.');
+  }
+  const timeout = process.env.GHASEDAK_TIMEOUT_MS;
+  if (timeout !== undefined && timeout.trim() !== '') {
+    const value = Number(timeout);
+    if (!Number.isSafeInteger(value) || value < 1000 || value > 60000) {
+      throw new SmsConfigurationError('GHASEDAK_TIMEOUT_MS must be an integer from 1000 to 60000.');
+    }
+  }
+}
+
 /** Ghasedak's OTP API adapter. Credentials and provider-specific details stay server-side. */
 export class GhasedakSmsService {
   async sendOtp(phoneNumber: string, code: string): Promise<void> {
     if (process.env.NODE_ENV === 'test') return; // test-only mock; never a production fallback
 
-    const apiKey = process.env.GHASEDAK_API_KEY;
-    const template = process.env.GHASEDAK_OTP_TEMPLATE;
-    const paramName = process.env.GHASEDAK_OTP_PARAM_NAME;
-    if (!apiKey || !template || !paramName) {
-      throw new SmsConfigurationError(
-        'Ghasedak OTP is not configured (API key, template, and parameter are required).',
-      );
-    }
+    validateGhasedakConfiguration(true);
+    const apiKey = process.env.GHASEDAK_API_KEY!.trim();
+    const template = process.env.GHASEDAK_OTP_TEMPLATE!.trim();
+    const paramName = process.env.GHASEDAK_OTP_PARAM_NAME!.trim();
 
     const params: Record<string, string> = { receptor: phoneNumber, template, type: '1' };
-    if (!/^param(?:[1-9]|10)$/.test(paramName)) {
-      throw new SmsConfigurationError(
-        'GHASEDAK_OTP_PARAM_NAME must identify a Ghasedak template parameter (param1–param10).',
-      );
-    }
     params[paramName] = code;
 
-    const timeoutMs = Math.max(1000, Number(process.env.GHASEDAK_TIMEOUT_MS) || 10000);
+    const timeoutMs = Number(process.env.GHASEDAK_TIMEOUT_MS) || 10000;
     const payload = Buffer.from(JSON.stringify(params));
     await new Promise<void>((resolve, reject) => {
       const request = https.request(

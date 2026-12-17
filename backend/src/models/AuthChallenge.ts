@@ -1,7 +1,7 @@
 import mongoose, { Schema, Model } from 'mongoose';
 
 export type AuthChallengeChannel = 'email' | 'phone';
-export type AuthChallengePurpose = 'login' | 'registration' | 'github';
+export type AuthChallengePurpose = 'login' | 'registration' | 'github' | 'recovery';
 
 export interface IAuthChallenge {
   _id: string;
@@ -28,7 +28,7 @@ const schema = new Schema<IAuthChallenge>(
     _id: { type: String, required: true },
     identifier: { type: String, required: true },
     channel: { type: String, enum: ['email', 'phone'], required: true },
-    purpose: { type: String, enum: ['login', 'registration', 'github'], required: true },
+    purpose: { type: String, enum: ['login', 'registration', 'github', 'recovery'], required: true },
     codeHash: { type: String, required: true, select: false },
     expiresAt: { type: Date, required: true },
     lastSentAt: { type: Date, required: true },
