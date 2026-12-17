@@ -11,6 +11,7 @@ import database from './config/database';
 import { initializeSocket } from './config/socket';
 import { startCleanupJobs } from './jobs/cleanupJob';
 import { startReconciliationJob } from './jobs/reconciliationJob';
+import { validateGhasedakConfiguration } from './services/ghasedakSms.service';
 
 // Required environment variables for production
 const REQUIRED_ENV_VARS = ['MONGODB_URI', 'JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET', 'CLIENT_URL'];
@@ -31,6 +32,9 @@ const RECOMMENDED_ENV_VARS = [
   'CLOUDINARY_API_SECRET',
   'REDIS_HOST',
   'REDIS_PORT',
+  'GHASEDAK_API_KEY',
+  'GHASEDAK_OTP_TEMPLATE',
+  'GHASEDAK_OTP_PARAM_NAME',
 ];
 
 function validateEnvironment(): void {
@@ -61,6 +65,15 @@ function validateEnvironment(): void {
     console.warn('\n⚠️  Missing recommended environment variables for production:');
     missingRecommended.forEach((v) => console.warn(`   - ${v}`));
     console.warn('Some features may not work correctly.\n');
+  }
+
+  // Mobile OTP is a production authentication channel, so fail closed when its
+  // provider settings are missing or internally inconsistent. Values are never logged.
+  try {
+    validateGhasedakConfiguration(process.env.NODE_ENV === 'production');
+  } catch (error) {
+    console.error(`\n❌ Invalid Ghasedak configuration: ${(error as Error).message}`);
+    process.exit(1);
   }
 
   // Validate JWT secrets are not default values in production

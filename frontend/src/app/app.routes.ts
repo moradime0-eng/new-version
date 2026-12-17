@@ -43,12 +43,12 @@ export const routes: Routes = [
       {
         path: 'login',
         loadComponent: () =>
-          import('./features/auth/login/login.component').then((m) => m.LoginComponent),
+          import('./features/auth/auth-flow/auth-flow.component').then((m) => m.AuthFlowComponent),
       },
       {
         path: 'register',
         loadComponent: () =>
-          import('./features/auth/register/register.component').then((m) => m.RegisterComponent),
+          import('./features/auth/auth-flow/auth-flow.component').then((m) => m.AuthFlowComponent),
       },
       {
         path: 'forgot-password',

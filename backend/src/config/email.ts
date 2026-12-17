@@ -41,7 +41,8 @@ class EmailService {
       const info = await this.transporter.sendMail(mailOptions);
       console.log(`📧 Email sent: ${info.messageId}`);
     } catch (error) {
-      console.error('❌ Email send failed:', error);
+      // Do not print transport payloads or request data; OTP content must never enter logs.
+      console.error('❌ Email send failed (details redacted).');
       throw error;
     }
   }

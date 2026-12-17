@@ -58,6 +58,7 @@ export interface IUser extends Document {
 
   resetPasswordOTP?: string;
   resetPasswordOTPExpires?: Date;
+  resetPasswordOTPAttempts?: number;
   phoneVerifyCode?: string;
   phoneVerifyExpires?: Date;
 
@@ -158,6 +159,7 @@ const userSchema = new Schema<IUser>(
 
     resetPasswordOTP: { type: String, select: false },
     resetPasswordOTPExpires: { type: Date, select: false },
+    resetPasswordOTPAttempts: { type: Number, default: 0, select: false, min: 0, max: 5 },
     phoneVerifyCode: { type: String, select: false },
     phoneVerifyExpires: { type: Date, select: false },
 

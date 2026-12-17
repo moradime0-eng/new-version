@@ -139,7 +139,7 @@ export const otpEmailTemplate = (
     ? 'خوشحالیم که به جمع ما می‌پیوندید! برای فعال‌سازی حساب کاربری خود، لطفاً از کد امنیتی یک‌بار مصرف زیر استفاده کنید.'
     : 'درخواستی مبنی بر بازیابی گذرواژه حساب شما دریافت شده است. برای تنظیم مجدد گذرواژه از کد زیر استفاده کنید.';
 
-  const expiry = isRegister ? '۱۰ دقیقه' : '۱۵ دقیقه';
+  const expiry = isRegister ? '۵ دقیقه' : '۱۵ دقیقه';
   const headerThemeColor = isRegister ? '#6366f1' : '#f59e0b';
   const headerThemeBg = isRegister ? 'rgba(99, 102, 241, 0.1)' : 'rgba(245, 158, 11, 0.1)';
   const otpBgColor = isRegister ? '#eef2ff' : '#fffbeb';

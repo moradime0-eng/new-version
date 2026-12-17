@@ -23,8 +23,13 @@ import { swaggerSpec } from './config/swagger';
 import passport from './config/passport';
 import { resolveTenant } from './middlewares/tenant';
 import { requestLogUrl } from './utils/requestLogUrl';
+import { parseTrustProxySetting } from './utils/trustProxy';
 
 const app: Application = express();
+// Configure the exact trusted proxy hop count / addresses for the deployment.
+// Numeric strings such as TRUST_PROXY=1 are parsed as numbers, not IP literals.
+const trustProxySetting = parseTrustProxySetting(process.env.TRUST_PROXY);
+if (trustProxySetting !== undefined) app.set('trust proxy', trustProxySetting);
 
 // ==================== 1. ENSURE DIRECTORIES EXIST ====================
 // ایجاد امن پوشه‌های uploads و scratch در شروع برنامه (بدون توقف برنامه در صورت بروز خطا)

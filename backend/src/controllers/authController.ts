@@ -283,11 +283,12 @@ export const forgotPassword = asyncHandler(async (req: Request, res: Response) =
   const user = await User.findOne({ email: normalizedEmail });
 
   if (!user) {
-    return ApiResponse.success(res, null, 'در صورت وجود این ایمیل، کد بازیابی ارسال شد.');
+    // Same response shape/message as an existing account to prevent address enumeration.
+    return ApiResponse.success(res, { email: normalizedEmail }, 'در صورت وجود حساب، کد بازیابی ارسال می‌شود.');
   }
 
   if (!(await checkOTPRateLimit(normalizedEmail))) {
-    throw ApiError.tooManyRequests('درخواست‌های زیادی ارسال شده. لطفاً ۱ ساعت صبر کنید.');
+    return ApiResponse.success(res, { email: normalizedEmail }, 'در صورت وجود حساب، کد بازیابی ارسال می‌شود.');
   }
 
   const otpCode = (() => {
@@ -300,6 +301,7 @@ export const forgotPassword = asyncHandler(async (req: Request, res: Response) =
     $set: {
       resetPasswordOTP: hashedOTP,
       resetPasswordOTPExpires: new Date(Date.now() + 15 * 60 * 1000),
+      resetPasswordOTPAttempts: 0,
     },
   });
 
@@ -310,17 +312,11 @@ export const forgotPassword = asyncHandler(async (req: Request, res: Response) =
       html: otpEmailTemplate(user.fullName, otpCode, 'reset'),
     });
   } catch (err) {
-    if (process.env.NODE_ENV === 'development') {
-      console.warn('⚠️ [Email Warning] Reset OTP email failed. Code for dev testing:');
-      console.log(`🔑 [Reset OTP for "${normalizedEmail}"]: ${otpCode}`);
-    }
+    // Recovery codes are never written to logs in any environment.
+    if (process.env.NODE_ENV === 'development') console.warn('⚠️ [Email Warning] Reset OTP email failed (details redacted).');
   }
 
-  if (process.env.NODE_ENV === 'development') {
-    console.log(`📧 [Forgot Password] OTP sent to "${normalizedEmail}"`);
-  }
-
-  return ApiResponse.success(res, { email: normalizedEmail }, 'کد بازیابی به ایمیل شما ارسال شد.');
+  return ApiResponse.success(res, { email: normalizedEmail }, 'در صورت وجود حساب، کد بازیابی ارسال می‌شود.');
 });
 
 // ==================== RESET PASSWORD (OTP-Based) ====================
@@ -340,7 +336,11 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response) =>
   const user = await User.findOne({
     email: normalizedEmail,
     resetPasswordOTPExpires: { $gt: new Date() },
-  }).select('+resetPasswordOTP');
+    $or: [
+      { resetPasswordOTPAttempts: { $lt: 5 } },
+      { resetPasswordOTPAttempts: { $exists: false } },
+    ],
+  }).select('+resetPasswordOTP +resetPasswordOTPAttempts');
 
   if (!user || !user.resetPasswordOTP) {
     throw ApiError.badRequest('کد بازیابی منقضی یا نامعتبر است.');
@@ -348,18 +348,39 @@ export const resetPassword = asyncHandler(async (req: Request, res: Response) =>
 
   const isMatch = await bcrypt.compare(otpCode, user.resetPasswordOTP);
   if (!isMatch) {
-    throw ApiError.badRequest('کد بازیابی اشتباه است.');
+    await User.findOneAndUpdate(
+      {
+        _id: user._id,
+        resetPasswordOTP: user.resetPasswordOTP,
+        resetPasswordOTPExpires: { $gt: new Date() },
+        $or: [
+          { resetPasswordOTPAttempts: { $lt: 5 } },
+          { resetPasswordOTPAttempts: { $exists: false } },
+        ],
+      },
+      { $inc: { resetPasswordOTPAttempts: 1 } },
+    );
+    throw ApiError.badRequest('کد بازیابی نامعتبر یا منقضی شده است.');
   }
 
-  user.password = newPassword;
-  user.resetPasswordOTP = undefined;
-  user.resetPasswordOTPExpires = undefined;
-  user.refreshTokens = [];
-  await user.save();
-
-  if (process.env.NODE_ENV === 'development') {
-    console.log(`🔐 [Reset Password] Password reset for "${normalizedEmail}"`);
-  }
+  const hashedPassword = await bcrypt.hash(newPassword, 12);
+  const resetCompleted = await User.findOneAndUpdate(
+    {
+      _id: user._id,
+      resetPasswordOTP: user.resetPasswordOTP,
+      resetPasswordOTPExpires: { $gt: new Date() },
+      $or: [
+        { resetPasswordOTPAttempts: { $lt: 5 } },
+        { resetPasswordOTPAttempts: { $exists: false } },
+      ],
+    },
+    {
+      $set: { password: hashedPassword, refreshTokens: [] },
+      $unset: { resetPasswordOTP: 1, resetPasswordOTPExpires: 1, resetPasswordOTPAttempts: 1 },
+    },
+    { new: true },
+  );
+  if (!resetCompleted) throw ApiError.badRequest('کد بازیابی منقضی یا قبلاً استفاده شده است.');
 
   return ApiResponse.success(res, null, 'رمز عبور شما با موفقیت تغییر یافت.');
 });

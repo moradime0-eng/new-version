@@ -1,0 +1,271 @@
+<main class="auth-page" dir="rtl">
+  <section class="auth-frame">
+    <aside class="brand-panel" aria-label="معرفی همایون">
+      <a routerLink="/" class="brand"
+        ><span class="brand-mark"><mat-icon>school</mat-icon></span
+        ><span><b>همایون</b><small>مسیر یادگیری شما</small></span></a
+      >
+      <div class="brand-copy">
+        <span class="eyebrow">یادگیری، با اطمینان</span>
+        <h1>یک قدم تا<br /><em>یادگیری عمیق‌تر</em></h1>
+        <p>به دوره‌های تخصصی، مسیرهای یادگیری و جامعه‌ای از متخصصان دسترسی پیدا کنید.</p>
+        <div class="brand-points">
+          <span><mat-icon>verified</mat-icon> یادگیری هدفمند</span
+          ><span><mat-icon>groups</mat-icon> همراهی مدرسین</span
+          ><span><mat-icon>workspace_premium</mat-icon> رشد حرفه‌ای</span>
+        </div>
+      </div>
+      <div class="brand-orbit orbit-one"></div>
+      <div class="brand-orbit orbit-two"></div>
+      <span class="brand-foot">HOMAYOON ACADEMY</span>
+    </aside>
+
+    <section class="auth-card" aria-labelledby="auth-title">
+      <header class="card-top">
+        <a routerLink="/" class="mobile-brand"
+          ><span class="brand-mark"><mat-icon>school</mat-icon></span> همایون</a
+        >
+        <button class="theme-toggle" type="button" (click)="toggleTheme()" aria-label="تغییر پوسته">
+          <mat-icon>contrast</mat-icon>
+        </button>
+      </header>
+      <div class="progress" aria-label="مراحل احراز هویت">
+        <span [class.current]="step() === 'method'" [class.done]="step() !== 'method'"></span>
+        <span
+          [class.current]="step() === 'otp'"
+          [class.done]="step() === 'password' || step() === 'profile'"
+        ></span>
+        <span [class.current]="step() === 'password' || step() === 'profile'"></span>
+      </div>
+      <div class="step-caption">
+        {{
+          step() === 'method' ? 'مرحله ۱ از ۳' : step() === 'otp' ? 'مرحله ۲ از ۳' : 'مرحله ۳ از ۳'
+        }}
+      </div>
+      <h2 id="auth-title">{{ title }}</h2>
+      <p class="intro" *ngIf="step() === 'method'">
+        برای ورود یا ساخت حساب، روش دلخواهتان را انتخاب کنید.
+      </p>
+      <p class="intro" *ngIf="step() === 'otp'">
+        کد شش‌رقمی ارسال‌شده به <b dir="ltr">{{ currentIdentifier }}</b> را وارد کنید.
+      </p>
+      <p class="intro" *ngIf="step() === 'password'">
+        کد تأیید شد. برای ادامه رمز عبور حساب خود را وارد کنید.
+      </p>
+      <p class="intro" *ngIf="step() === 'profile'">
+        حساب جدید شما تأیید شد؛ اطلاعات اولیه را کامل کنید.
+      </p>
+      <p class="oauth-note" *ngIf="step() === 'method' && oauthTicket()">
+        ورود با GitHub تأیید شد. برای دریافت کد، ایمیل یا موبایل خود را وارد کنید. اگر حساب قبلی شما
+        راه تماس تأییدشده دارد، می‌توانید این کادر را خالی بگذارید.
+      </p>
+
+      <div class="alert error" *ngIf="error()" role="alert">
+        <mat-icon>error_outline</mat-icon><span>{{ error() }}</span>
+      </div>
+      <div class="alert success" *ngIf="message()" role="status">
+        <mat-icon>check_circle</mat-icon><span>{{ message() }}</span>
+      </div>
+
+      <ng-container *ngIf="step() === 'method'">
+        <div class="method-grid" role="group" aria-label="روش احراز هویت">
+          <button
+            type="button"
+            class="method"
+            [class.selected]="method() === 'email'"
+            (click)="selectMethod('email')"
+          >
+            <span class="method-icon"><mat-icon>mail_outline</mat-icon></span
+            ><span><b>ایمیل</b><small>کد یک‌بارمصرف</small></span
+            ><mat-icon class="method-arrow">chevron_left</mat-icon>
+          </button>
+          <button
+            type="button"
+            class="method"
+            [class.selected]="method() === 'phone'"
+            (click)="selectMethod('phone')"
+          >
+            <span class="method-icon"><mat-icon>smartphone</mat-icon></span
+            ><span><b>موبایل</b><small>کد پیامکی</small></span
+            ><mat-icon class="method-arrow">chevron_left</mat-icon>
+          </button>
+          <button
+            type="button"
+            class="method github-method"
+            [class.selected]="method() === 'github'"
+            (click)="selectMethod('github')"
+          >
+            <span class="method-icon github-icon"><mat-icon>code</mat-icon></span
+            ><span><b>GitHub</b><small>ورود امن با گیت‌هاب</small></span
+            ><mat-icon class="method-arrow">chevron_left</mat-icon>
+          </button>
+        </div>
+        <div *ngIf="method() !== 'github'" class="field-wrap">
+          <label for="identifier">{{
+            method() === 'email' ? 'نشانی ایمیل' : 'شماره موبایل ایران'
+          }}</label>
+          <div class="input-shell" [class.ltr]="method() === 'email' || method() === 'phone'">
+            <mat-icon>{{ method() === 'email' ? 'alternate_email' : 'call' }}</mat-icon>
+            <input
+              id="identifier"
+              [formControl]="identifier"
+              [type]="method() === 'email' ? 'email' : 'tel'"
+              [attr.inputmode]="method() === 'email' ? 'email' : 'tel'"
+              [attr.autocomplete]="method() === 'email' ? 'email' : 'tel'"
+              [placeholder]="method() === 'email' ? 'name@example.com' : '۰۹۱۲ ۳۴۵ ۶۷۸۹'"
+              [attr.dir]="'ltr'"
+              (keydown.enter)="sendCode()"
+            />
+          </div>
+          <small class="helper">{{
+            method() === 'email'
+              ? 'کد تأیید را از طریق ایمیل دریافت می‌کنید.'
+              : 'پیش‌شماره‌های ۰۹ و ‎+۹۸ پذیرفته می‌شوند.'
+          }}</small>
+        </div>
+        <button type="button" class="primary" (click)="sendCode()" [disabled]="busy()">
+          <span *ngIf="!busy()">{{
+            method() === 'github' ? 'ادامه با GitHub' : 'ارسال کد تأیید'
+          }}</span
+          ><span *ngIf="busy()" class="loader"></span
+          ><mat-icon *ngIf="!busy()">arrow_back</mat-icon>
+        </button>
+        <div class="divider"><span>محافظت‌شده و بدون هزینه</span></div>
+        <p class="fineprint">
+          با ادامه، شما با شرایط استفاده و سیاست حریم خصوصی همایون موافقت می‌کنید.
+        </p>
+        <a class="forgot-link" routerLink="/auth/forgot-password">رمز عبور را فراموش کرده‌اید؟</a>
+      </ng-container>
+
+      <ng-container *ngIf="step() === 'otp'">
+        <div class="otp-badge">
+          <mat-icon>{{ method() === 'email' ? 'mark_email_read' : 'sms' }}</mat-icon>
+        </div>
+        <label for="otp" class="field-label">کد تأیید</label>
+        <input
+          id="otp"
+          class="otp-input"
+          dir="ltr"
+          type="text"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          maxlength="6"
+          pattern="[0-9]*"
+          [formControl]="otp"
+          aria-label="کد تأیید شش رقمی"
+          (input)="normalizeOtpInput($event)"
+          (keydown.enter)="verifyCode()"
+        />
+        <p class="helper centered">کد شش‌رقمی را وارد کنید؛ اعتبار کد ۵ دقیقه است.</p>
+        <button type="button" class="primary" (click)="verifyCode()" [disabled]="busy()">
+          <span *ngIf="!busy()">تأیید و ادامه</span><span *ngIf="busy()" class="loader"></span
+          ><mat-icon *ngIf="!busy()">arrow_back</mat-icon>
+        </button>
+        <div class="otp-actions">
+          <button type="button" (click)="resendCode()" [disabled]="resendIn() > 0 || busy()">
+            ارسال دوباره {{ resendIn() > 0 ? '— ' + resendIn() + ' ثانیه' : 'کد' }}</button
+          ><button type="button" (click)="editIdentifier()">تغییر {{ channelCaption }}</button>
+        </div>
+      </ng-container>
+
+      <ng-container *ngIf="step() === 'password' || step() === 'profile'">
+        <div class="field-wrap">
+          <label for="password">{{ isNew() ? 'انتخاب رمز عبور' : 'رمز عبور' }}</label>
+          <div class="input-shell ltr">
+            <mat-icon>lock</mat-icon
+            ><input
+              id="password"
+              [type]="showPassword() ? 'text' : 'password'"
+              [attr.autocomplete]="isNew() ? 'new-password' : 'current-password'"
+              placeholder="حداقل ۸ نویسه"
+              [formControl]="credentials.controls.password"
+              dir="ltr"
+            /><button
+              class="visibility"
+              type="button"
+              (click)="togglePassword()"
+              [attr.aria-label]="showPassword() ? 'پنهان‌کردن رمز' : 'نمایش رمز'"
+            >
+              <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+            </button>
+          </div>
+          <div class="strength" *ngIf="credentials.controls.password.value">
+            <span [class.active]="passwordHasLength"></span
+            ><span [class.active]="passwordHasMixedCase"></span
+            ><span [class.active]="passwordHasNumber"></span>
+          </div>
+          <small class="helper">حداقل ۸ نویسه، یک حرف بزرگ، یک حرف کوچک و یک عدد انگلیسی</small>
+        </div>
+        <div class="field-wrap" *ngIf="isNew()">
+          <label for="confirmPassword">تکرار رمز عبور</label>
+          <div class="input-shell ltr">
+            <mat-icon>lock_outline</mat-icon
+            ><input
+              id="confirmPassword"
+              [type]="showConfirmPassword() ? 'text' : 'password'"
+              autocomplete="new-password"
+              placeholder="رمز عبور را دوباره وارد کنید"
+              [formControl]="credentials.controls.confirmPassword"
+              dir="ltr"
+            /><button
+              class="visibility"
+              type="button"
+              (click)="toggleConfirmPassword()"
+              [attr.aria-label]="showConfirmPassword() ? 'پنهان‌کردن رمز' : 'نمایش رمز'"
+            >
+              <mat-icon>{{ showConfirmPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+            </button>
+          </div>
+        </div>
+        <ng-container *ngIf="isNew()">
+          <div class="field-wrap">
+            <label for="fullName">نام و نام خانوادگی</label>
+            <div class="input-shell">
+              <mat-icon>person_outline</mat-icon
+              ><input
+                id="fullName"
+                type="text"
+                autocomplete="name"
+                placeholder="نام کامل شما"
+                [formControl]="credentials.controls.fullName"
+              />
+            </div>
+          </div>
+          <fieldset class="role-picker">
+            <legend>هدف شما از عضویت چیست؟</legend>
+            <button
+              type="button"
+              [class.chosen]="credentials.controls.role.value === 'student'"
+              (click)="setRole('student')"
+            >
+              <mat-icon>school</mat-icon
+              ><span><b>دانشجو</b><small>یادگیری مهارت‌های تازه</small></span></button
+            ><button
+              type="button"
+              [class.chosen]="credentials.controls.role.value === 'instructor'"
+              (click)="setRole('instructor')"
+            >
+              <mat-icon>cast_for_education</mat-icon
+              ><span><b>مدرس</b><small>درخواست همکاری آموزشی</small></span>
+            </button>
+          </fieldset>
+          <p class="helper role-note" *ngIf="credentials.controls.role.value === 'instructor'">
+            دسترسی مدرس پس از تکمیل درخواست و تأیید مدیر فعال می‌شود.
+          </p>
+        </ng-container>
+        <button type="button" class="primary" (click)="complete()" [disabled]="busy()">
+          <span *ngIf="!busy()">{{ isNew() ? 'ساخت حساب کاربری' : 'ورود به حساب' }}</span
+          ><span *ngIf="busy()" class="loader"></span
+          ><mat-icon *ngIf="!busy()">arrow_back</mat-icon>
+        </button>
+        <button type="button" class="back-link" (click)="goBack()">
+          <mat-icon>arrow_forward</mat-icon> بازگشت به کد تأیید
+        </button>
+      </ng-container>
+
+      <footer class="auth-footer" *ngIf="step() === 'method'">
+        با مشکل مواجه شدید؟ <a href="mailto:support@homayoon.academy">تماس با پشتیبانی</a>
+      </footer>
+    </section>
+  </section>
+</main>

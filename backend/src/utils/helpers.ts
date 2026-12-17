@@ -22,6 +22,9 @@ export const toJalaliDate = (date: Date | string): string => {
 export const sanitizeUser = (user: any) => {
   const obj = user.toObject ? user.toObject() : user;
   delete obj.password;
+  // Phone-only accounts use an internal, non-routable address because the legacy
+  // schema still requires email. Never present that implementation detail as contact data.
+  if (typeof obj.email === 'string' && obj.email.endsWith('@mobile.homayoon.invalid')) delete obj.email;
   delete obj.refreshTokens;
   delete obj.resetPasswordOTP;
   return obj;
