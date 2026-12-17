@@ -7,6 +7,7 @@ import {
 import {
   GhasedakSmsService,
   SmsConfigurationError,
+  SmsDeliveryError,
   validateGhasedakConfiguration,
 } from '../services/ghasedakSms.service';
 
@@ -52,19 +53,83 @@ describe('Ghasedak SMS adapter', () => {
       timeout: process.env.GHASEDAK_TIMEOUT_MS,
     };
     process.env.GHASEDAK_API_KEY = 'secret-test-value';
-    process.env.GHASEDAK_OTP_TEMPLATE = 'otp-template';
-    process.env.GHASEDAK_OTP_PARAM_NAME = 'variable1';
+    process.env.GHASEDAK_OTP_TEMPLATE = 'verify';
+    delete process.env.GHASEDAK_OTP_PARAM_NAME;
     process.env.GHASEDAK_TIMEOUT_MS = 'garbage';
     try {
       expect(() => validateGhasedakConfiguration(true)).toThrow(SmsConfigurationError);
-      expect(() => validateGhasedakConfiguration(true)).toThrow('param1 through param10');
-      process.env.GHASEDAK_OTP_PARAM_NAME = 'param1';
+      process.env.GHASEDAK_OTP_PARAM_NAME = 'bad\nparameter';
+      expect(() => validateGhasedakConfiguration(true)).toThrow('match a parameter name');
+      process.env.GHASEDAK_OTP_PARAM_NAME = 'Code';
       expect(() => validateGhasedakConfiguration(true)).toThrow('GHASEDAK_TIMEOUT_MS');
     } finally {
       if (previous.key === undefined) delete process.env.GHASEDAK_API_KEY; else process.env.GHASEDAK_API_KEY = previous.key;
       if (previous.template === undefined) delete process.env.GHASEDAK_OTP_TEMPLATE; else process.env.GHASEDAK_OTP_TEMPLATE = previous.template;
       if (previous.param === undefined) delete process.env.GHASEDAK_OTP_PARAM_NAME; else process.env.GHASEDAK_OTP_PARAM_NAME = previous.param;
       if (previous.timeout === undefined) delete process.env.GHASEDAK_TIMEOUT_MS; else process.env.GHASEDAK_TIMEOUT_MS = previous.timeout;
+    }
+  });
+
+  it('sends the named-parameter OTP payload through Ghasedak SDK and accepts success', async () => {
+    const previous = {
+      mode: process.env.NODE_ENV,
+      key: process.env.GHASEDAK_API_KEY,
+      template: process.env.GHASEDAK_OTP_TEMPLATE,
+      param: process.env.GHASEDAK_OTP_PARAM_NAME,
+      timeout: process.env.GHASEDAK_TIMEOUT_MS,
+    };
+    process.env.NODE_ENV = 'development';
+    process.env.GHASEDAK_API_KEY = 'unit-test-api-key';
+    process.env.GHASEDAK_OTP_TEMPLATE = 'verify';
+    process.env.GHASEDAK_OTP_PARAM_NAME = 'Code';
+    process.env.GHASEDAK_TIMEOUT_MS = '5000';
+    const sendOtpSms = jest.fn().mockResolvedValue(JSON.stringify({ result: { code: 200 } }));
+    const createClient = jest.fn(() => ({ sendOtpSms }));
+    try {
+      await new GhasedakSmsService(createClient).sendOtp('09123456789', '123456');
+      expect(createClient).toHaveBeenCalledWith('unit-test-api-key');
+      expect(sendOtpSms).toHaveBeenCalledWith({
+        receptors: [{ mobile: '09123456789' }],
+        templateName: 'verify',
+        inputs: [{ param: 'Code', value: '123456' }],
+        udh: false,
+      });
+    } finally {
+      if (previous.mode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous.mode;
+      if (previous.key === undefined) delete process.env.GHASEDAK_API_KEY; else process.env.GHASEDAK_API_KEY = previous.key;
+      if (previous.template === undefined) delete process.env.GHASEDAK_OTP_TEMPLATE; else process.env.GHASEDAK_OTP_TEMPLATE = previous.template;
+      if (previous.param === undefined) delete process.env.GHASEDAK_OTP_PARAM_NAME; else process.env.GHASEDAK_OTP_PARAM_NAME = previous.param;
+      if (previous.timeout === undefined) delete process.env.GHASEDAK_TIMEOUT_MS; else process.env.GHASEDAK_TIMEOUT_MS = previous.timeout;
+    }
+  });
+
+  it('converts SDK failure result objects to a sanitized provider error', async () => {
+    const previous = {
+      mode: process.env.NODE_ENV,
+      key: process.env.GHASEDAK_API_KEY,
+      template: process.env.GHASEDAK_OTP_TEMPLATE,
+      param: process.env.GHASEDAK_OTP_PARAM_NAME,
+    };
+    process.env.NODE_ENV = 'development';
+    process.env.GHASEDAK_API_KEY = 'unit-test-api-key';
+    process.env.GHASEDAK_OTP_TEMPLATE = 'verify';
+    process.env.GHASEDAK_OTP_PARAM_NAME = 'Code';
+    const createClient = () => ({
+      sendOtpSms: jest.fn().mockResolvedValue({ isSuccess: false, message: 'sensitive provider detail' }),
+    });
+    try {
+      const result = await new GhasedakSmsService(createClient)
+        .sendOtp('09123456789', '123456')
+        .then(() => undefined, (failure: unknown) => failure);
+      expect(result).toBeInstanceOf(SmsDeliveryError);
+      const error = result as SmsDeliveryError;
+      expect(error.category).toBe('provider-rejected-request');
+      expect(error.message).not.toContain('sensitive provider detail');
+    } finally {
+      if (previous.mode === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = previous.mode;
+      if (previous.key === undefined) delete process.env.GHASEDAK_API_KEY; else process.env.GHASEDAK_API_KEY = previous.key;
+      if (previous.template === undefined) delete process.env.GHASEDAK_OTP_TEMPLATE; else process.env.GHASEDAK_OTP_TEMPLATE = previous.template;
+      if (previous.param === undefined) delete process.env.GHASEDAK_OTP_PARAM_NAME; else process.env.GHASEDAK_OTP_PARAM_NAME = previous.param;
     }
   });
 
