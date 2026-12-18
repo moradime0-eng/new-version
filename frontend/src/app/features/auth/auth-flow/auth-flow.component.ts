@@ -28,6 +28,7 @@ export class AuthFlowComponent implements OnDestroy {
   readonly challengeId = signal('');
   readonly continuation = signal('');
   readonly isNew = signal(false);
+  readonly initialAdminAvailable = signal<boolean | null>(null);
   readonly busy = signal(false);
   readonly showPassword = signal(false);
   readonly showConfirmPassword = signal(false);
@@ -187,6 +188,15 @@ export class AuthFlowComponent implements OnDestroy {
         }
         this.continuation.set(data.continuationToken);
         this.isNew.set(data.isNewAccount);
+        if (data.isNewAccount) {
+          this.auth.checkFirstUser().subscribe({
+            next: (status) =>
+              this.initialAdminAvailable.set(
+                status.success ? status.data?.isFirstUser === true : null,
+              ),
+            error: () => this.initialAdminAvailable.set(null),
+          });
+        }
         if (!data.needsPassword && !data.needsProfile) {
           this.auth
             .completeAuthFlow({ continuationToken: data.continuationToken, password: '' }, false)
