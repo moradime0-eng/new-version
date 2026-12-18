@@ -75,10 +75,12 @@ describe('authentication compatibility and recovery integration', () => {
         continuationToken: firstVerified.body.data.continuationToken,
         fullName: 'First User',
         password: 'FirstPassword9',
-        role: 'student',
+        role: 'instructor',
       });
     expect(firstCreated.status).toBe(201);
-    expect((await User.findOne({ email: 'first-user@example.test' }))?.role).toBe('admin');
+    const firstUser = await User.findOne({ email: 'first-user@example.test' });
+    expect(firstUser?.role).toBe('admin');
+    expect(firstUser?.requestedRole).toBeUndefined();
 
     const secondSent = await request(app).post(`${API}/challenges/send`)
       .send({ channel: 'email', identifier: 'second-user@example.test' });

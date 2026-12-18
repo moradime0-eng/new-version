@@ -531,7 +531,8 @@ export const completeAuth = asyncHandler(async (req: Request, res: Response) => 
       isPhoneVerified: challenge.channel === 'phone',
       isActive: true,
       isProfileComplete: true,
-      requestedRole: role === UserRole.INSTRUCTOR ? UserRole.INSTRUCTOR : undefined,
+      requestedRole:
+        !isInitialAdminCandidate && role === UserRole.INSTRUCTOR ? UserRole.INSTRUCTOR : undefined,
       studentProfile: { completedCourses: 0, totalLearningTime: 0 },
       refreshTokens: [],
     };

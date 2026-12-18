@@ -575,6 +575,34 @@
   background: var(--accent-soft);
   border-color: var(--accent);
 }
+.admin-role-card {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--accent);
+  border-radius: 11px;
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+.admin-role-card > mat-icon {
+  flex: none;
+  color: var(--accent);
+}
+.admin-role-card b,
+.admin-role-card small {
+  display: block;
+}
+.admin-role-card b {
+  font-size: 12px;
+}
+.admin-role-card small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
 .role-picker button > mat-icon {
   color: var(--accent);
   font-size: 20px;

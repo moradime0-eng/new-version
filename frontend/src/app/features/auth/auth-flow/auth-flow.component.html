@@ -232,24 +232,33 @@
             </div>
           </div>
           <fieldset class="role-picker">
-            <legend>هدف شما از عضویت چیست؟</legend>
-            <button
-              type="button"
-              [class.chosen]="credentials.controls.role.value === 'student'"
-              (click)="setRole('student')"
-            >
-              <mat-icon>school</mat-icon
-              ><span><b>دانشجو</b><small>یادگیری مهارت‌های تازه</small></span></button
-            ><button
-              type="button"
-              [class.chosen]="credentials.controls.role.value === 'instructor'"
-              (click)="setRole('instructor')"
-            >
-              <mat-icon>cast_for_education</mat-icon
-              ><span><b>مدرس</b><small>درخواست همکاری آموزشی</small></span>
-            </button>
+            <legend>{{ initialAdminAvailable() === true ? 'نقش حساب شما' : 'هدف شما از عضویت چیست؟' }}</legend>
+            <div class="admin-role-card" *ngIf="initialAdminAvailable() === true">
+              <mat-icon>admin_panel_settings</mat-icon>
+              <span><b>مدیر ارشد سامانه</b><small>این اولین حساب است؛ نقش مدیر پس از ثبت‌نام به‌صورت خودکار از سمت سرور فعال می‌شود.</small></span>
+            </div>
+            <ng-container *ngIf="initialAdminAvailable() !== true">
+              <button
+                type="button"
+                [class.chosen]="credentials.controls.role.value === 'student'"
+                (click)="setRole('student')"
+              >
+                <mat-icon>school</mat-icon
+                ><span><b>دانشجو</b><small>یادگیری مهارت‌های تازه</small></span></button
+              ><button
+                type="button"
+                [class.chosen]="credentials.controls.role.value === 'instructor'"
+                (click)="setRole('instructor')"
+              >
+                <mat-icon>cast_for_education</mat-icon
+                ><span><b>مدرس</b><small>درخواست همکاری آموزشی</small></span>
+              </button>
+            </ng-container>
           </fieldset>
-          <p class="helper role-note" *ngIf="credentials.controls.role.value === 'instructor'">
+          <p class="helper role-note" *ngIf="initialAdminAvailable() === false">
+            در سامانه حساب فعال دیگری وجود دارد، بنابراین این ثبت‌نام مدیر نمی‌شود. اگر کاربران را از دیتابیس پاک کرده‌اید اما این پیام را می‌بینید، احتمالاً بک‌اند به دیتابیس/محیط دیگری وصل است.
+          </p>
+          <p class="helper role-note" *ngIf="initialAdminAvailable() !== true && credentials.controls.role.value === 'instructor'">
             دسترسی مدرس پس از تکمیل درخواست و تأیید مدیر فعال می‌شود.
           </p>
         </ng-container>
