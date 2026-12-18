@@ -72,7 +72,7 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
   
   // For instructor role requests, create user as STUDENT initially
   // They must complete instructor application and get admin approval
-  const finalRole = isFirstUser
+  let finalRole = isFirstUser
     ? UserRole.ADMIN
     : targetRole === UserRole.ADMIN
       ? UserRole.STUDENT
@@ -84,12 +84,13 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
     console.log('🎉 [First User] اولین کاربر سایت — نقش: ادمین');
   }
 
-  const user = await User.create({
+  const registrationData = {
     fullName,
     email: normalizedEmail,
     password,
     phone,
     role: finalRole,
+    isInitialAdmin: isFirstUser,
     isEmailVerified: true,
     isActive: true,
     refreshTokens: [],
@@ -97,7 +98,17 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
     studentProfile: { completedCourses: 0, totalLearningTime: 0 },
     // Store requested role for post-registration flow
     requestedRole: requestedRole === UserRole.INSTRUCTOR ? UserRole.INSTRUCTOR : undefined,
-  });
+  };
+  let user;
+  try {
+    user = await User.create(registrationData);
+  } catch (error: any) {
+    const duplicateFields = Object.keys(error?.keyPattern || error?.keyValue || {});
+    if (!isFirstUser || error?.code !== 11000 || !duplicateFields.includes('isInitialAdmin')) throw error;
+    // The unique bootstrap marker arbitrates simultaneous first registrations.
+    finalRole = UserRole.STUDENT;
+    user = await User.create({ ...registrationData, role: finalRole, isInitialAdmin: false });
+  }
 
   const tokenPayload: any = {
     id: user._id.toString(),

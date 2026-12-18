@@ -485,6 +485,7 @@ export const completeAuth = asyncHandler(async (req: Request, res: Response) => 
   let user: any = challenge.userId
     ? await User.findById(challenge.userId).select('+password +refreshTokens')
     : null;
+  let bootstrapAdminRaceLost = false;
   const creatingAccount =
     challenge.purpose === 'registration' || (challenge.purpose === 'github' && !challenge.userId);
   const requestedRegistrationEndpoint = req.path.endsWith('/registration/complete');
@@ -496,7 +497,7 @@ export const completeAuth = asyncHandler(async (req: Request, res: Response) => 
     if (user) throw ApiError.conflict('این حساب پیش‌تر ایجاد شده است.');
     if (typeof fullName !== 'string' || fullName.trim().length < 3 || fullName.trim().length > 100)
       throw ApiError.badRequest('نام کامل معتبر نیست.');
-    if (role !== UserRole.STUDENT && role !== UserRole.INSTRUCTOR)
+    if (role !== UserRole.STUDENT && role !== UserRole.INSTRUCTOR && role !== UserRole.ADMIN)
       throw ApiError.badRequest('نقش انتخاب‌شده معتبر نیست.');
     if (typeof password !== 'string' || !/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(password)) {
       throw ApiError.badRequest('رمز عبور باید حداقل ۸ نویسه و شامل حروف بزرگ، کوچک و عدد باشد.');
@@ -508,7 +509,15 @@ export const completeAuth = asyncHandler(async (req: Request, res: Response) => 
     const phone = challenge.channel === 'phone' ? challenge.identifier : undefined;
     const already = await User.findOne(challenge.channel === 'email' ? { email } : { phone });
     if (already) throw ApiError.conflict('این شناسه قبلاً به حساب دیگری متصل است.');
-    user = await User.create({
+
+    // Restore the legacy first-account bootstrap behavior without trusting the
+    // client role or allowing two simultaneous signups to claim admin. The unique
+    // partial index on isInitialAdmin makes the first successful insert the winner.
+    const isInitialAdminCandidate = (await User.countDocuments({ isActive: true })) === 0;
+    if (role === UserRole.ADMIN && !isInitialAdminCandidate) {
+      throw ApiError.forbidden('نقش مدیر فقط برای ساخت اولین حساب فعال در سامانه امکان‌پذیر است.');
+    }
+    const accountData = {
       fullName: fullName.trim(),
       email,
       ...(phone ? { phone } : {}),
@@ -516,7 +525,8 @@ export const completeAuth = asyncHandler(async (req: Request, res: Response) => 
       ...(oauthTicket?.provider === 'github' ? { githubId: oauthTicket.providerId } : {}),
       ...(oauthTicket?.provider === 'google' ? { googleId: oauthTicket.providerId } : {}),
       ...(oauthTicket?.avatar ? { avatar: oauthTicket.avatar } : {}),
-      role: UserRole.STUDENT,
+      role: isInitialAdminCandidate ? UserRole.ADMIN : UserRole.STUDENT,
+      isInitialAdmin: isInitialAdminCandidate,
       isEmailVerified: challenge.channel === 'email',
       isPhoneVerified: challenge.channel === 'phone',
       isActive: true,
@@ -524,7 +534,19 @@ export const completeAuth = asyncHandler(async (req: Request, res: Response) => 
       requestedRole: role === UserRole.INSTRUCTOR ? UserRole.INSTRUCTOR : undefined,
       studentProfile: { completedCourses: 0, totalLearningTime: 0 },
       refreshTokens: [],
-    });
+    };
+    try {
+      user = await User.create(accountData);
+    } catch (error: any) {
+      const duplicateFields = Object.keys(error?.keyPattern || error?.keyValue || {});
+      if (!isInitialAdminCandidate || error?.code !== 11000 || !duplicateFields.includes('isInitialAdmin')) {
+        throw error;
+      }
+      // A concurrent verified signup won the one-time bootstrap slot. Preserve this
+      // signup as a student instead of granting a second administrator.
+      bootstrapAdminRaceLost = true;
+      user = await User.create({ ...accountData, role: UserRole.STUDENT, isInitialAdmin: false });
+    }
   } else {
     if (!user || !user.isActive || user.isBanned)
       throw ApiError.unauthorized('اطلاعات ورود معتبر نیست.');
@@ -610,6 +632,12 @@ export const completeAuth = asyncHandler(async (req: Request, res: Response) => 
       requestedRole,
       redirectTo: requestedRole ? '/instructor-application' : safeReturnUrl,
     },
-    'ورود با موفقیت انجام شد.',
+    creatingAccount
+      ? user.role === UserRole.ADMIN && !bootstrapAdminRaceLost
+        ? 'حساب مدیر ارشد اولیه با موفقیت ساخته شد.'
+        : user.requestedRole === UserRole.INSTRUCTOR
+          ? 'حساب ساخته شد؛ برای فعال‌شدن دسترسی مدرس، درخواست همکاری را تکمیل کنید.'
+          : 'حساب کاربری با موفقیت ساخته شد.'
+      : 'ورود با موفقیت انجام شد.',
   );
 });

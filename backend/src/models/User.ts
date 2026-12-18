@@ -19,6 +19,7 @@ export interface IUser extends Document {
   googleId?: string;
   githubId?: string;
   isProfileComplete: boolean;
+  isInitialAdmin?: boolean; // Server-only marker used to atomically grant the one-time bootstrap admin.
   activeTenant?: mongoose.Types.ObjectId; // Currently active tenant for multi-tenancy
   requestedRole?: UserRole; // Role requested during registration (e.g., instructor pending approval)
 
@@ -116,6 +117,8 @@ const userSchema = new Schema<IUser>(
     isPhoneVerified: { type: Boolean, default: false },
     isActive: { type: Boolean, default: true },
     isBanned: { type: Boolean, default: false },
+    // Only one public OTP registration can claim the initial administrator role.
+    isInitialAdmin: { type: Boolean, default: false, select: false },
     banReason: { type: String },
     googleId: { type: String, sparse: true, unique: true },
     githubId: { type: String, sparse: true, unique: true },
@@ -180,6 +183,14 @@ const userSchema = new Schema<IUser>(
 );
 
 userSchema.index({ role: 1 });
+userSchema.index(
+  { isInitialAdmin: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { isInitialAdmin: true },
+    name: 'one_initial_admin_bootstrap',
+  },
+);
 userSchema.index({ createdAt: -1 });
 userSchema.index({ 'instructorProfile.isApproved': 1 });
 userSchema.index({ activeTenant: 1 });

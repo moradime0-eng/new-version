@@ -64,27 +64,75 @@ describe('authentication compatibility and recovery integration', () => {
     expect(replayedRefresh.status).toBe(401);
   });
 
-  it('creates a verified new account without granting a requested privileged role', async () => {
+  it('grants admin only to the first verified account and rejects later privilege escalation', async () => {
     const sendEmail = jest.spyOn(EmailService, 'sendEmail').mockResolvedValue(undefined as any);
-    const sent = await request(app).post(`${API}/challenges/send`)
-      .send({ channel: 'email', identifier: 'new-user@example.test' });
-    const verified = await request(app).post(`${API}/challenges/verify`)
-      .send({ challengeId: sent.body.data.challengeId, code: emailOtpFromMock(sendEmail) });
-    expect(verified.status).toBe(200);
-    const payload = {
-      continuationToken: verified.body.data.continuationToken,
-      fullName: 'New User',
-      password: 'NewPassword9',
-      role: 'admin',
-    };
-    const elevated = await request(app).post(`${API}/registration/complete`).set('Origin', ORIGIN).send(payload);
-    expect(elevated.status).toBe(400);
+    const firstSent = await request(app).post(`${API}/challenges/send`)
+      .send({ channel: 'email', identifier: 'first-user@example.test' });
+    const firstVerified = await request(app).post(`${API}/challenges/verify`)
+      .send({ challengeId: firstSent.body.data.challengeId, code: emailOtpFromMock(sendEmail) });
+    const firstCreated = await request(app).post(`${API}/registration/complete`).set('Origin', ORIGIN)
+      .send({
+        continuationToken: firstVerified.body.data.continuationToken,
+        fullName: 'First User',
+        password: 'FirstPassword9',
+        role: 'student',
+      });
+    expect(firstCreated.status).toBe(201);
+    expect((await User.findOne({ email: 'first-user@example.test' }))?.role).toBe('admin');
+
+    const secondSent = await request(app).post(`${API}/challenges/send`)
+      .send({ channel: 'email', identifier: 'second-user@example.test' });
+    const secondVerified = await request(app).post(`${API}/challenges/verify`)
+      .send({ challengeId: secondSent.body.data.challengeId, code: emailOtpFromMock(sendEmail) });
+    const escalation = await request(app).post(`${API}/registration/complete`).set('Origin', ORIGIN)
+      .send({
+        continuationToken: secondVerified.body.data.continuationToken,
+        fullName: 'Second User',
+        password: 'SecondPassword9',
+        role: 'admin',
+      });
+    expect(escalation.status).toBe(403);
+
     const created = await request(app).post(`${API}/registration/complete`).set('Origin', ORIGIN)
-      .send({ ...payload, role: 'student' });
+      .send({
+        continuationToken: secondVerified.body.data.continuationToken,
+        fullName: 'Second User',
+        password: 'SecondPassword9',
+        role: 'student',
+      });
     expect(created.status).toBe(201);
-    const user = await User.findOne({ email: 'new-user@example.test' });
+    const user = await User.findOne({ email: 'second-user@example.test' });
     expect(user?.role).toBe('student');
     expect(user?.isEmailVerified).toBe(true);
+  });
+
+  it('arbitrates simultaneous first registrations so only one account becomes admin', async () => {
+    const sendEmail = jest.spyOn(EmailService, 'sendEmail').mockResolvedValue(undefined as any);
+    const firstSent = await request(app).post(`${API}/challenges/send`)
+      .send({ channel: 'email', identifier: 'concurrent-a@example.test' });
+    const firstCode = emailOtpFromMock(sendEmail);
+    const secondSent = await request(app).post(`${API}/challenges/send`)
+      .send({ channel: 'email', identifier: 'concurrent-b@example.test' });
+    const secondCode = emailOtpFromMock(sendEmail);
+    const [firstVerified, secondVerified] = await Promise.all([
+      request(app).post(`${API}/challenges/verify`)
+        .send({ challengeId: firstSent.body.data.challengeId, code: firstCode }),
+      request(app).post(`${API}/challenges/verify`)
+        .send({ challengeId: secondSent.body.data.challengeId, code: secondCode }),
+    ]);
+    const completions = await Promise.all([
+      request(app).post(`${API}/registration/complete`).set('Origin', ORIGIN).send({
+        continuationToken: firstVerified.body.data.continuationToken,
+        fullName: 'Concurrent A', password: 'ConcurrentPassword9', role: 'student',
+      }),
+      request(app).post(`${API}/registration/complete`).set('Origin', ORIGIN).send({
+        continuationToken: secondVerified.body.data.continuationToken,
+        fullName: 'Concurrent B', password: 'ConcurrentPassword9', role: 'student',
+      }),
+    ]);
+    expect(completions.map((response) => response.status)).toEqual([201, 201]);
+    expect(await User.countDocuments({ role: 'admin' })).toBe(1);
+    expect(await User.countDocuments({ isInitialAdmin: true })).toBe(1);
   });
 
   it('preserves the generic recovery response and resets an email account using one-time OTP', async () => {
