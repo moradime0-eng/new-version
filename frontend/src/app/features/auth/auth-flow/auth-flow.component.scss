@@ -36,6 +36,30 @@
   color: var(--ink);
   font-family: inherit;
 }
+.home-link {
+  position: fixed;
+  z-index: 10;
+  top: 18px;
+  left: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 13px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.home-link mat-icon {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  color: var(--accent);
+}
 .auth-frame {
   width: min(1060px, 100%);
   min-height: 670px;
@@ -279,6 +303,15 @@
   background: var(--soft);
   color: var(--ink);
 }
+.google-icon {
+  background: #fff;
+  color: #4285f4;
+  font-family: Arial, sans-serif;
+}
+.method .google-icon b {
+  font-size: 19px;
+  font-weight: 800;
+}
 .method b,
 .method small {
   display: block;
@@ -420,6 +453,9 @@
   text-align: center;
   color: var(--muted);
   font-size: 11px;
+}
+.auth-footer p + p {
+  margin-top: 8px;
 }
 .auth-footer a {
   color: var(--accent);
@@ -636,6 +672,12 @@
   }
 }
 @media (max-width: 800px) {
+  .home-link {
+    top: 10px;
+    left: 10px;
+    padding: 8px 10px;
+    font-size: 11px;
+  }
   .auth-page {
     padding: 18px;
   }

@@ -166,7 +166,7 @@ export class ForgotPasswordComponent implements OnDestroy {
   }
   private stopCountdown(): void { if (this.timer) clearInterval(this.timer); this.timer = undefined; }
   private fail(error: any, fallback: string): void {
-    this.errorMessage.set(error?.error?.message || fallback);
+    this.errorMessage.set(error?.error?.message || error?.message || fallback);
     this.busy.set(false);
   }
   private toEnglishDigits(value: string): string {

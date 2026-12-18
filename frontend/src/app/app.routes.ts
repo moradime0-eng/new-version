@@ -14,24 +14,21 @@ export const routes: Routes = [
   },
 
   // ==========================================
-  // 🔴 Google OAuth Callback (باید قبل از گروه Auth بیاید)
-  // بدون هیچ گاردی تا کاربر بتواند بعد از لاگین گوگل به آن دسترسی داشته باشد
+  // Compatibility alias for older OAuth callback links; current OAuth returns a ticket to AuthFlow.
   // ==========================================
   {
     path: 'auth/callback',
     loadComponent: () =>
-      import('./features/auth/callback/callback.component').then((m) => m.CallbackComponent),
+      import('./features/auth/auth-flow/auth-flow.component').then((m) => m.AuthFlowComponent),
   },
 
   // ==========================================
-  // 🔴 Complete Registration (انتخاب نقش برای کاربران OAuth جدید)
+  // Redirect old OAuth-completion URLs into the current OTP-first auth flow.
   // ==========================================
   {
     path: 'auth/complete-registration',
-    loadComponent: () =>
-      import('./features/auth/complete-registration/complete-registration.component').then(
-        (m) => m.CompleteRegistrationComponent,
-      ),
+    redirectTo: '/auth/register',
+    pathMatch: 'full',
   },
 
   // ==========================================
@@ -59,15 +56,8 @@ export const routes: Routes = [
       },
       {
         path: 'reset-password',
-        loadComponent: () =>
-          import('./features/auth/reset-password/reset-password.component').then(
-            (m) => m.ResetPasswordComponent,
-          ),
-      },
-      {
-        path: 'callback',
-        loadComponent: () =>
-          import('./features/auth/callback/callback.component').then((m) => m.CallbackComponent),
+        redirectTo: '/auth/forgot-password',
+        pathMatch: 'full',
       },
     ],
   },
