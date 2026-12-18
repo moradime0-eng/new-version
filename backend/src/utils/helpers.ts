@@ -26,6 +26,7 @@ export const sanitizeUser = (user: any) => {
   // schema still requires email. Never present that implementation detail as contact data.
   if (typeof obj.email === 'string' && obj.email.endsWith('@mobile.homayoon.invalid')) delete obj.email;
   delete obj.refreshTokens;
+  delete obj.isInitialAdmin;
   delete obj.resetPasswordOTP;
   return obj;
 };
