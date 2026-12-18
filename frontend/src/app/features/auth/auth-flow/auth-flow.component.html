@@ -1,4 +1,7 @@
 <main class="auth-page" dir="rtl">
+  <a routerLink="/" class="home-link">
+    <mat-icon>home</mat-icon><span>بازگشت به خانه</span>
+  </a>
   <section class="auth-frame">
     <aside class="brand-panel" aria-label="معرفی همایون">
       <a routerLink="/" class="brand">
@@ -80,7 +83,7 @@
       <h2 id="auth-title">{{ title }}</h2>
 
       <p class="intro" *ngIf="step() === 'method'">
-        برای ورود یا ساخت حساب، روش دلخواهتان را انتخاب کنید.
+        {{ mode() === 'login' ? 'برای ورود، ایمیل یا شمارهٔ تأییدشدهٔ حساب خود را وارد کنید.' : 'برای ساخت حساب جدید، ایمیل یا شماره موبایل خود را تأیید کنید.' }}
       </p>
 
       <p class="intro" *ngIf="step() === 'otp'">
@@ -168,9 +171,23 @@
 
             <mat-icon class="method-arrow">chevron_left</mat-icon>
           </button>
+
+          <button
+            type="button"
+            class="method google-method"
+            [class.selected]="method() === 'google'"
+            (click)="selectMethod('google')"
+          >
+            <span class="method-icon google-icon"><b>G</b></span>
+            <span class="method-text">
+              <b>Google</b>
+              <small>ورود امن با گوگل</small>
+            </span>
+            <mat-icon class="method-arrow">chevron_left</mat-icon>
+          </button>
         </div>
 
-        <div *ngIf="method() !== 'github'" class="field-wrap">
+        <div *ngIf="method() !== 'github' && method() !== 'google'" class="field-wrap">
           <label for="identifier">
             {{ method() === 'email' ? 'نشانی ایمیل' : 'شماره موبایل ایران' }}
           </label>
@@ -210,7 +227,13 @@
           [disabled]="busy()"
         >
           <span *ngIf="!busy()">
-            {{ method() === 'github' ? 'ادامه با GitHub' : 'ارسال کد تأیید' }}
+            {{
+              method() === 'github'
+                ? 'ادامه با GitHub'
+                : method() === 'google'
+                  ? 'ادامه با Google'
+                  : 'ارسال کد تأیید'
+            }}
           </span>
 
           <span *ngIf="busy()" class="loader"></span>
@@ -225,7 +248,7 @@
           با ادامه، شما با شرایط استفاده و سیاست حریم خصوصی همایون موافقت می‌کنید.
         </p>
 
-        <a class="forgot-link" routerLink="/auth/forgot-password">
+        <a *ngIf="mode() === 'login'" class="forgot-link" routerLink="/auth/forgot-password">
           رمز عبور را فراموش کرده‌اید؟
         </a>
       </ng-container>
@@ -480,10 +503,9 @@
       </ng-container>
 
       <footer class="auth-footer" *ngIf="step() === 'method'">
-        با مشکل مواجه شدید؟
-        <a href="mailto:support@homayoon.academy">
-          تماس با پشتیبانی
-        </a>
+        <p *ngIf="mode() === 'login'">حساب ندارید؟ <a routerLink="/auth/register">ثبت‌نام کنید</a></p>
+        <p *ngIf="mode() === 'register'">قبلاً حساب ساخته‌اید؟ <a routerLink="/auth/login">وارد شوید</a></p>
+        <p>با مشکل مواجه شدید؟ <a href="mailto:support@homayoon.academy">تماس با پشتیبانی</a></p>
       </footer>
     </section>
   </section>

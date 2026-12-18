@@ -228,37 +228,6 @@ export class AuthService {
     this.isAuthenticatedSignal.set(true);
   }
 
-  completeRegistration(
-    role: string,
-    password: string,
-    confirmPassword?: string,
-    ): Observable<ApiResponse<{ user: User } & AuthTokens & { redirectTo?: string; requestedRole?: string }>> {
-    return this.http
-        .post<ApiResponse<{ user: User } & AuthTokens & { redirectTo?: string; requestedRole?: string }>>(`${this.apiUrl}/complete-registration`, {
-        role,
-        password,
-        confirmPassword: confirmPassword || password,
-      })
-      .pipe(
-        tap((response) => {
-          if (response.success && response.data) {
-            this.tokenService.setAuthenticated(true);
-            this.tokenService.setUser(response.data.user);
-
-            if (response.data.accessToken) {
-              this.tokenService.setTokens(
-                response.data.accessToken,
-                response.data.refreshToken || '',
-              );
-            }
-
-            this.currentUserSignal.set(response.data.user);
-            this.isAuthenticatedSignal.set(true);
-          }
-        }),
-      );
-  }
-
   refreshToken(): Observable<ApiResponse<AuthTokens>> {
     return this.http.post<ApiResponse<AuthTokens>>(`${this.apiUrl}/refresh-token`, {}).pipe(
       tap((response) => {
@@ -353,26 +322,6 @@ export class AuthService {
 
   completePasswordRecovery(payload: { continuationToken: string; newPassword: string; confirmPassword: string }): Observable<ApiResponse<null>> {
     return this.http.post<ApiResponse<null>>(`${this.apiUrl}/recovery/complete`, payload);
-  }
-
-  forgotPassword(email: string): Observable<ApiResponse<{ email: string }>> {
-    return this.http.post<ApiResponse<{ email: string }>>(`${this.apiUrl}/forgot-password`, {
-      email,
-    });
-  }
-
-  resetPassword(
-    email: string,
-    otpCode: string,
-    newPassword: string,
-    confirmPassword: string,
-  ): Observable<ApiResponse<null>> {
-    return this.http.post<ApiResponse<null>>(`${this.apiUrl}/reset-password`, {
-      email,
-      otpCode,
-      newPassword,
-      confirmPassword,
-    });
   }
 
   changePassword(

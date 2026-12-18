@@ -6,8 +6,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { AuthService } from '../../../core/services/auth.service';
 import { ThemeService } from '../../../core/services/theme.service';
 
-type Method = 'email' | 'phone' | 'github';
+type Method = 'email' | 'phone' | 'github' | 'google';
 type Step = 'method' | 'otp' | 'password' | 'profile';
+type AuthMode = 'login' | 'register';
 
 @Component({
   selector: 'app-auth-flow',
@@ -23,6 +24,7 @@ export class AuthFlowComponent implements OnDestroy {
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
 
+  readonly mode = signal<AuthMode>('login');
   readonly method = signal<Method>('email');
   readonly step = signal<Step>('method');
   readonly challengeId = signal('');
@@ -40,6 +42,7 @@ export class AuthFlowComponent implements OnDestroy {
   private timer?: ReturnType<typeof setInterval>;
 
   constructor() {
+    this.mode.set(this.router.url.split('?')[0].endsWith('/register') ? 'register' : 'login');
     this.oauthTicket.set(this.route.snapshot.queryParamMap.get('oauthTicket') || '');
     if (this.oauthTicket()) this.method.set('email');
     const oauthError = this.route.snapshot.queryParamMap.get('error');
@@ -71,7 +74,9 @@ export class AuthFlowComponent implements OnDestroy {
 
   get title(): string {
     return this.step() === 'method'
-      ? 'ورود یا عضویت در همایون'
+      ? this.mode() === 'login'
+        ? 'ورود به همایون'
+        : 'ساخت حساب در همایون'
       : this.step() === 'otp'
         ? 'تأیید هویت شما'
         : this.step() === 'password'
@@ -123,8 +128,9 @@ export class AuthFlowComponent implements OnDestroy {
   sendCode(): void {
     this.error.set('');
     this.message.set('');
-    if (this.method() === 'github') {
-      this.startOAuth('github');
+    const selectedMethod = this.method();
+    if (selectedMethod === 'github' || selectedMethod === 'google') {
+      this.startOAuth(selectedMethod);
       return;
     }
     const value =
@@ -302,7 +308,7 @@ export class AuthFlowComponent implements OnDestroy {
   }
 
   private fail(err: any, fallback: string): void {
-    this.error.set(err?.error?.message || fallback);
+    this.error.set(err?.error?.message || err?.message || fallback);
     this.busy.set(false);
   }
   private safeReturnUrl(url: string): string {

@@ -295,17 +295,22 @@ export const sendRecoveryChallenge = asyncHandler(async (req: Request, res: Resp
         await EmailService.sendEmail({
           to: identifier,
           subject: 'کد بازیابی رمز عبور همایون',
-          html: otpEmailTemplate(user.fullName || 'کاربر همایون', code, 'reset'),
+          html: otpEmailTemplate(user.fullName || 'کاربر همایون', code, 'reset', 5),
         });
       } else {
         await GhasedakSmsService.sendOtp(identifier, code);
       }
-    } catch {
+    } catch (error) {
       await AuthChallenge.updateOne(
         { _id: challengeId },
         { $set: { expiresAt: new Date(0) }, $unset: { codeHash: 1, activeKey: 1 } },
       );
-      // Do not distinguish provider failures from unknown accounts in the public response.
+      // Keep the public response generic to prevent account enumeration, but leave a
+      // safe operational signal for delivery outages without logging the address or OTP.
+      console.error('Recovery OTP delivery failed.', {
+        channel,
+        category: error instanceof SmsConfigurationError ? 'sms-not-configured' : 'provider-error',
+      });
     }
   } else {
     await AuthChallenge.updateOne(
